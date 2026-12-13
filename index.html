@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T19:27:54Z">
+<meta name="podforge-build" content="2026-12-13T19:39:32Z">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -116,6 +116,45 @@
     </div>
   </section>
 
+  <section class="view" id="view-profile">
+    <h2 class="sect-title">حسابي</h2>
+    <div class="pcard" id="profAccount">
+      <div class="prow-line">
+        <div>
+          <div class="plabel">الإيميل</div>
+          <div class="pvalue" id="profEmail">—</div>
+        </div>
+      </div>
+      <label class="field"><span>الاسم اللي يظهر</span><input id="profName" type="text" placeholder="اسمك" maxlength="60"></label>
+      <button class="primary" id="profSave">حفظ الاسم</button>
+      <div class="prow-line" style="margin-top:12px">
+        <button class="pill ghost" id="profLogout">خروج من الحساب</button>
+      </div>
+    </div>
+
+    <div class="pcard" id="profSignedOut" hidden>
+      <div class="plabel">مش مسجل دخول</div>
+      <p class="phint">ليستتك على الجهاز شغالة عادي. لو عايز تفضل محفوظة على حسابك وتنزل تاني على أي موبايل، اعمل حساب.</p>
+      <button class="primary" id="profSignup">اعمل حساب بإيميلك</button>
+    </div>
+
+    <h2 class="sect-title">الإعدادات</h2>
+    <div class="pcard">
+      <div class="plabel">سرعة التشغيل الافتراضية</div>
+      <div class="chips" id="profSpeeds"></div>
+      <div class="plabel" style="margin-top:16px">التحميلات</div>
+      <div class="pvalue" id="profDownloads">مفيش حلقات محمّلة</div>
+      <button class="pill ghost" id="profClearDownloads" style="margin-top:10px">امسح كل التحميلات</button>
+    </div>
+
+    <h2 class="sect-title">روابط</h2>
+    <div class="pcard plinks">
+      <a class="plink" href="https://josam999.github.io/" target="_blank" rel="noopener">كل أدواتي <span dir="ltr">josam999.github.io</span></a>
+      <a class="plink" href="mailto:josami0001@yahoo.com">كلمني <span dir="ltr">josami0001@yahoo.com</span></a>
+    </div>
+    <p class="phint" style="text-align:center;margin:18px 0 6px">PodForge · صنع لـ يوسف</p>
+  </section>
+
   <section class="view" id="view-library">
     <div class="account" id="accountCard">
       <div class="acc-copy">
@@ -193,6 +232,10 @@
   <button class="tab" data-view="library">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h4v16H5zM13 4h4v16h-4z"/><path d="M19 6v12"/></svg>
     <span>مكتبتي</span>
+  </button>
+  <button class="tab" data-view="profile">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/></svg>
+    <span>حسابي</span>
   </button>
 </nav>
 

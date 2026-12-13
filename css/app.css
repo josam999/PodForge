@@ -375,3 +375,18 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .firstrun .fr-sub{font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.45}
 .firstrun .fr-actions{display:flex;flex-direction:column;gap:6px;flex:none}
 .firstrun .pill{padding:7px 12px;font-size:12px}
+
+/* ---------------- profile ---------------- */
+.pcard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 16px;box-shadow:var(--shadow-sm)}
+.pcard[hidden]{display:none}
+.plabel{font-size:11.5px;font-weight:700;color:var(--ink3);margin-bottom:4px}
+.pvalue{font-size:13.5px;font-weight:700;color:var(--blue900);word-break:break-all}
+.phint{font-size:11.5px;color:var(--ink3);line-height:1.5;margin:6px 0 0}
+.prow-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pcard .field{margin:14px 0 10px}
+.pcard .primary{width:100%;padding:11px 0;border-radius:13px;background:var(--blue600);color:#fff;font-weight:800;font-size:13.5px;box-shadow:0 10px 22px rgba(20,87,192,.26)}
+.plinks{display:flex;flex-direction:column;gap:2px;padding:6px 14px}
+.plink{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;font-size:13px;font-weight:700;
+  color:var(--blue700);text-decoration:none;border-bottom:1px solid #eef2f9}
+.plink:last-child{border-bottom:0}
+.plink span{font-size:11px;font-weight:600;color:var(--ink3)}

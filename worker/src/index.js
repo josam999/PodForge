@@ -388,7 +388,7 @@ export default {
     if (path === '/api/feed') return feedRoute(url, request, ctx);
     if (path === '/api/radio') return radioRoute(url, request, ctx);
     if (path === '/api/audio') return audioRoute(request, url);
-    if (path.startsWith('/api/auth/') || path === '/api/me' || path === '/api/me/subs') return authRoute(request, env, url);
+    if (path.startsWith('/api/auth/') || path.startsWith('/api/me')) return authRoute(request, env, url);
 
     return json({ error: 'not found', path }, 0, 404);
   },
@@ -508,7 +508,7 @@ async function authRoute(request, env, url) {
     }
     const salt = randHex(16);
     const pass = await hashPassword(password, salt);
-    await env.PODFORGE.put(`user:${mail}`, JSON.stringify({ email: mail, salt, pass, verified: false, at: Date.now() }));
+    await env.PODFORGE.put(`user:${mail}`, JSON.stringify({ email: mail, name: mail.split('@')[0], salt, pass, verified: false, at: Date.now() }));
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
     const sent = await sendCode(env, mail, code);
@@ -557,7 +557,7 @@ async function authRoute(request, env, url) {
     await env.PODFORGE.put(`user:${mail}`, JSON.stringify(user));
     await env.PODFORGE.delete(`code:${mail}`);
     const token = await sessionFor(env, mail, mail);
-    return json({ token, email: mail, subs: await readSubs(env, mail) });
+    return json({ token, email: mail, name: user.name || mail.split('@')[0], subs: await readSubs(env, mail) });
   }
 
   if (path === '/api/auth/login' && request.method === 'POST') {
@@ -570,7 +570,7 @@ async function authRoute(request, env, url) {
     const pass = await hashPassword(String(password || ''), user.salt);
     if (pass !== user.pass) return json({ error: 'password' }, 0, 401);
     const token = await sessionFor(env, mail, mail);
-    return json({ token, email: mail, subs: await readSubs(env, mail) });
+    return json({ token, email: mail, name: user.name || mail.split('@')[0], subs: await readSubs(env, mail) });
   }
 
   if (path === '/api/auth/logout' && request.method === 'POST') {
@@ -582,7 +582,22 @@ async function authRoute(request, env, url) {
   if (path === '/api/me' && request.method === 'GET') {
     const me = await whoIsIt(request, env);
     if (!me) return json({ error: 'auth' }, 0, 401);
-    return json({ email: me.email, subs: await readSubs(env, me.uid) });
+    const userRaw = await env.PODFORGE.get(`user:${me.uid}`);
+    const name = userRaw ? JSON.parse(userRaw).name || '' : '';
+    return json({ email: me.email, name, subs: await readSubs(env, me.uid) });
+  }
+
+  if (path === '/api/me/profile' && request.method === 'PUT') {
+    const me = await whoIsIt(request, env);
+    if (!me) return json({ error: 'auth' }, 0, 401);
+    const { name } = await jsonBody(request);
+    const clean = String(name || '').trim().slice(0, 60);
+    const userRaw = await env.PODFORGE.get(`user:${me.uid}`);
+    if (!userRaw) return json({ error: 'nouser' }, 0, 404);
+    const user = JSON.parse(userRaw);
+    user.name = clean || user.email.split('@')[0];
+    await env.PODFORGE.put(`user:${me.uid}`, JSON.stringify(user));
+    return json({ ok: true, name: user.name });
   }
 
   if (path === '/api/me/subs' && request.method === 'PUT') {

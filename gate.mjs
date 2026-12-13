@@ -110,7 +110,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     tabs: document.querySelectorAll('.tab').length,
   }));
   check('page is Arabic and RTL', shell.lang === 'ar' && shell.dir === 'rtl', `${shell.lang}/${shell.dir}`);
-  check('three tabs and a player', shell.tabs === 3 && shell.hasPlayer);
+  check('four tabs and a player', shell.tabs === 4 && shell.hasPlayer, shell.tabs + ' tabs');
   check('build stamp present', /\d{4}-\d{2}-\d{2}/.test(shell.build), shell.build);
 
   /* ---- first-run account prompt ---- */
@@ -415,6 +415,49 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('signing in after a wipe brings the list back', restored.token && restored.subs >= 1, JSON.stringify(restored));
   check('the restored list is on screen', restored.card >= 1, `${restored.card} cards`);
   await page.screenshot({ path: `/downloads/podforge-account-${VW}.png` });
+
+  /* ---- profile page ---- */
+  await page.evaluate(() => document.querySelector('.tab[data-view="profile"]').click());
+  await sleep(500);
+  const prof = await page.evaluate(() => {
+    const links = Array.from(document.querySelectorAll('#view-profile .plink')).map((a) => a.getAttribute('href'));
+    return {
+      active: document.querySelector('.view.active').id,
+      email: document.getElementById('profEmail').textContent.trim(),
+      accountShown: !document.getElementById('profAccount').hidden,
+      signedOutShown: !document.getElementById('profSignedOut').hidden,
+      links,
+      downloads: document.getElementById('profDownloads').textContent,
+      speeds: document.querySelectorAll('#profSpeeds button').length,
+    };
+  });
+  check('the profile page opens', prof.active === 'view-profile', prof.active);
+  check('it shows the signed-in address', prof.accountShown && prof.email === email, prof.email);
+  check('it links to his projects page and his mail, and nothing else',
+    prof.links.length === 2 && prof.links.includes('https://josam999.github.io/') && prof.links.includes('mailto:josami0001@yahoo.com'),
+    JSON.stringify(prof.links));
+  check('the speed setting is there', prof.speeds >= 4, `${prof.speeds} speeds`);
+  await page.screenshot({ path: `/downloads/podforge-profile-${VW}.png` });
+
+  const nameSaved = await page.evaluate(async () => {
+    document.getElementById('profName').value = 'يوسف';
+    document.getElementById('profSave').click();
+    await new Promise((r) => setTimeout(r, 1800));
+    const token = localStorage.getItem('podforge.token');
+    const me = await fetch('https://podforge-api.josami0001.workers.dev/api/me', { headers: { Authorization: 'Bearer ' + token } }).then((r) => r.json());
+    return { local: localStorage.getItem('podforge.name'), server: me.name, field: document.getElementById('profName').value };
+  });
+  check('the display name saves on the server', nameSaved.server === 'يوسف' && nameSaved.local === 'يوسف', JSON.stringify(nameSaved));
+
+  const dlBefore = await page.evaluate(() => document.getElementById('profDownloads').textContent);
+  await page.evaluate(() => document.getElementById('profClearDownloads').click());
+  await sleep(1200);
+  const cleared = await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('podforge', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const left = await new Promise((res) => { const tx = db.transaction('audio', 'readonly'); const g = tx.objectStore('audio').getAll(); g.onsuccess = () => res(g.result.length); g.onerror = () => res(-1); });
+    return { text: document.getElementById('profDownloads').textContent, left, keys: Object.keys(window.__podforge.state.downloads).length };
+  });
+  check('clearing downloads frees the space', cleared.left === 0 && cleared.keys === 0, `${dlBefore} -> ${cleared.text} (${cleared.left} left)`);
 
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);

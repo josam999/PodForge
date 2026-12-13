@@ -1245,6 +1245,7 @@ function searchCatalog(q, limit = 40) {
   await loadDownloads();
   updatePlayer();
   renderAccount();
+  renderProfile();
   if (authToken) pullSubs();
   document.documentElement.dataset.ready = '1';
 })();
@@ -1375,6 +1376,7 @@ function setSession(token, email) {
     localStorage.removeItem(USER_KEY);
   }
   renderAccount();
+  renderProfile();
 }
 
 /* The local list is the truth the user built on this device: a sign-in adds
@@ -1409,7 +1411,9 @@ async function pullSubs() {
         if (btn) { btn.textContent = isSubscribed(state.show.id) ? 'مشترك ✓' : 'اشترك'; }
       }
     }
+    if (me.name) localStorage.setItem('podforge.name', me.name);
     renderAccount(me.email);
+    renderProfile();
     return added;
   } catch (err) {
     if (err.code === 'auth') setSession('', '');
@@ -1561,3 +1565,93 @@ function authSheet(step, ctx = {}) {
     }
   });
 }
+
+/* ================================================================ *
+ * Profile page: the account, the settings that actually do something,
+ * and his own links.
+ * ================================================================ */
+function downloadsSummary() {
+  const items = Object.values(state.downloads);
+  const bytes = items.reduce((sum, d) => sum + (d.size || 0), 0);
+  if (!items.length) return { text: 'مفيش حلقات محمّلة', count: 0, bytes: 0 };
+  return { text: `${items.length} حلقة · ${fmtBytes(bytes)}`, count: items.length, bytes };
+}
+
+function renderProfile() {
+  const email = localStorage.getItem(USER_KEY) || '';
+  const signedIn = !!authToken;
+  $('#profAccount').hidden = !signedIn;
+  $('#profSignedOut').hidden = signedIn;
+  $('#profEmail').textContent = email || '—';
+  if (signedIn) {
+    const stored = localStorage.getItem('podforge.name');
+    if (stored && !$('#profName').value) $('#profName').value = stored;
+    else if (!stored && email && !$('#profName').value) $('#profName').value = email.split('@')[0];
+  }
+
+  const dl = downloadsSummary();
+  $('#profDownloads').textContent = dl.text;
+
+  const speeds = [0.75, 1, 1.25, 1.5, 2];
+  const wrap = $('#profSpeeds');
+  wrap.innerHTML = '';
+  speeds.forEach((s) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s + '×';
+    if (Math.abs(state.speed - s) < 0.001) b.classList.add('on');
+    b.addEventListener('click', () => {
+      state.speed = s;
+      writeJson(K.speed, s);
+      audio.playbackRate = s;
+      renderProfile();
+      updatePlayer();
+      toast(`السرعة الافتراضية ${s}×`);
+    });
+    wrap.appendChild(b);
+  });
+}
+
+async function saveProfileName() {
+  const name = ($('#profName').value || '').trim();
+  if (!authToken) { authSheet('signup'); return; }
+  try {
+    const out = await authCall('/api/me/profile', { method: 'PUT', body: { name } });
+    localStorage.setItem('podforge.name', out.name);
+    $('#profName').value = out.name;
+    toast('الاسم اتحفظ');
+  } catch {
+    toast('مش قادر أحفظ الاسم دلوقتي');
+  }
+}
+
+async function clearDownloads() {
+  const ids = Object.keys(state.downloads);
+  for (const id of ids) {
+    try { await idbDel(id); } catch { /* already gone */ }
+    delete state.downloads[id];
+  }
+  renderProfile();
+  renderLibrary();
+  if (state.view === 'show') renderEpisodes();
+  updatePlayer();
+  toast(ids.length ? `اتمسحت ${ids.length} حلقة، والمساحة اتحررت` : 'مفيش تحميلات تتمسح');
+}
+
+$('#profSave').addEventListener('click', saveProfileName);
+$('#profSignup').addEventListener('click', () => authSheet('signup'));
+$('#profLogout').addEventListener('click', async () => {
+  try { await authCall('/api/auth/logout'); } catch { /* ignore */ }
+  setSession('', '');
+  localStorage.removeItem('podforge.name');
+  renderProfile();
+  toast('خرجت من حسابك');
+});
+$('#profClearDownloads').addEventListener('click', clearDownloads);
+
+/* keep the profile in sync when it is the open view */
+const _goOriginal = go;
+go = function patchedGo(view, opts) {
+  _goOriginal(view, opts);
+  if (view === 'profile') renderProfile();
+};
