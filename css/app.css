@@ -561,7 +561,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 
 /* ---------------- the player sheet: glass, vinyl, one circle system ---------------- */
 .fullplayer{
-  background:rgba(247,250,255,.72);
+  background:rgba(247,250,255,.91);
   -webkit-backdrop-filter:blur(20px) saturate(150%);
   backdrop-filter:blur(20px) saturate(150%);
 }
@@ -586,11 +586,11 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-titles{min-width:0}
 .fp-titles h1{font-size:14px;line-height:1.35;margin:0;color:var(--blue900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fp-titles div{font-size:11.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fp-stage{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;
-  gap:18px;min-height:0;padding:6px 0 12px}
+.fp-stage{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:22px;min-height:0;padding:8px 0 10px}
 .fp-transport{display:flex;align-items:center;justify-content:center;gap:22px}
 .fp-actions{display:flex;align-items:flex-start;justify-content:center;gap:14px;flex-wrap:nowrap;width:100%;
-  padding:0 0 calc(4px + env(safe-area-inset-bottom,0px))}
+  padding:0 0 4px}
 .fp-act-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .fp-act-lbl{font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap;max-width:64px;
   overflow:hidden;text-overflow:ellipsis}
