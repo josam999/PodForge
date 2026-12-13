@@ -4,7 +4,7 @@
    network-first (the cache is only the offline fallback), which is what stops a
    returning phone from running last week's app.js. Images and audio stay
    cache-first because they never change once published. */
-const BUILD = '2026-12-13T21:12:12Z';
+const BUILD = '2026-12-13T21:14:37Z';
 const CACHE = 'podforge-' + BUILD;
 const SHELL = [
   './',
