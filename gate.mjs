@@ -180,6 +180,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('a one-result search renders a full-width row', rows.rows === 1 && rows.rowWidth >= rows.contentWidth * 0.9, JSON.stringify({ rows: rows.rows, w: rows.rowWidth, c: rows.contentWidth }));
   check('the row carries a subscribe button', rows.hasSub);
   check('Arabic query filler stays Arabic', rows.fillerItems.length > 0 && rows.fillerNonArabic === 0, JSON.stringify({ n: rows.fillerItems.length, foreign: rows.fillerNonArabic }));
+
+  /* ---- the Arabic niche chips ---- */
+  await page.click('#tabbar [data-view="discover"]');
+  await new Promise((r) => setTimeout(r, 500));
+  const chipNames = await page.evaluate(() => [...document.querySelectorAll('#chips button')].map((b) => b.textContent.trim()));
+  check('the niche chips come first, in priority order', chipNames.slice(0, 3).join('|') === 'علم نفس|كتب وقراءة|تطوير الذات', chipNames.slice(0, 4).join(' / '));
+
+  async function chipSearch(name) {
+    await page.evaluate((n) => {
+      const b = [...document.querySelectorAll('#chips button')].find((x) => x.textContent.trim() === n);
+      if (b) b.click();
+    }, name);
+    await page.waitForFunction("document.querySelectorAll('#resultsGrid .card, #resultsGrid .row-card').length > 0", { timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 600));
+    return page.evaluate(() => {
+      const titles = [...document.querySelectorAll('#resultsGrid .ct, #resultsGrid .rc-title')].map((c) => c.textContent.trim()).filter(Boolean);
+      const filler = (window.__podforge.state.lastFiller || []).map((p) => p.title);
+      return { titles, filler, arabic: titles.filter((t) => /[\u0600-\u06FF]/.test(t)).length };
+    });
+  }
+
+  const books = await chipSearch('كتب وقراءة');
+  check('the كتب وقراءة chip returns Arabic shows', books.titles.length >= 1 && books.arabic === books.titles.length,
+    `${books.titles.length} results, ${books.arabic} Arabic, first "${books.titles[0] || ''}"`);
+  await page.screenshot({ path: `/downloads/podforge-chip-books-${VW}.png` });
+
+  const psych = await chipSearch('علم نفس');
+  check('the علم نفس chip returns Arabic shows', psych.titles.length >= 1 && psych.arabic === psych.titles.length,
+    `${psych.titles.length} results, ${psych.arabic} Arabic, first "${psych.titles[0] || ''}"`);
+  await page.screenshot({ path: `/downloads/podforge-chip-psych-${VW}.png` });
+
+  await page.click('#tabbar [data-view="discover"]');
+  await new Promise((r) => setTimeout(r, 300));
   await page.screenshot({ path: `/downloads/podforge-search-one-${VW}.png` });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '/downloads/podforge-search.png' });

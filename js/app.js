@@ -220,8 +220,12 @@ function podcastCard(p) {
 }
 
 /* The storefront a show was found in says nothing about its language, so the
-   title's script is what counts. */
-const isArabicShow = (p) => /[\u0600-\u06FF]/.test(p.title || '');
+   title's script is what counts. Persian shares the script's block but not its
+   letters, so it does not count as Arabic. */
+const AR_RE = /[\u0600-\u06FF]/;
+const FA_RE = /[\u067E\u0686\u0698\u06AF\u06A9\u06CC]/;
+const isArabicTitle = (t) => AR_RE.test(t || '') && !FA_RE.test(t || '');
+const isArabicShow = (p) => isArabicTitle(p.title);
 
 const GENRE_AR = {
   Education: 'تعليم', Comedy: 'كوميدي', News: 'أخبار', 'Society & Culture': 'مجتمع وثقافة',
@@ -313,7 +317,7 @@ function skeletons(target, n = 6) {
 /* ---------------------------------------------------------------- *
  * Discover
  * ---------------------------------------------------------------- */
-const SUGGESTIONS = ['بودكاست عربي', 'أخبار', 'كوميدي', 'قصص', 'تكنولوجيا', 'رياضة', 'تاريخ', 'جرايم'];
+const SUGGESTIONS = ['علم نفس', 'كتب وقراءة', 'تطوير الذات', 'بودكاست عربي', 'أخبار', 'كوميدي', 'قصص', 'تكنولوجيا', 'رياضة', 'تاريخ', 'جرايم'];
 
 function renderChips() {
   const wrap = $('#chips');
@@ -459,7 +463,11 @@ async function runSearch(q) {
   // Apple's search answers when it feels like it; merge it in if it does.
   try {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
-    const remote = (data.items || []).filter((p) => !local.some((l) => (l.feed && l.feed === p.feed) || (l.id && l.id === p.id)));
+    const arabicQuery = /[\u0600-\u06FF]/.test(q);
+    const localHasArabic = local.some((p) => isArabicTitle(p.title));
+    const remote = (data.items || [])
+      .filter((p) => !local.some((l) => (l.feed && l.feed === p.feed) || (l.id && l.id === p.id)))
+      .filter((p) => !(arabicQuery && localHasArabic) || isArabicTitle(p.title));
     const all = [...local, ...remote];
     if (remote.length) renderPodcastGrid(all, grid);
     else if (!local.length) renderPodcastGrid([], grid);
@@ -1203,8 +1211,9 @@ async function loadCatalog() {
   try {
     const res = await fetch(CATALOG_URL);
     const data = await res.json();
-    state.catalog = (data.items || []).map(([id, title, art, feed, genre, cc]) => ({
-      id, title, art, feed, genre, cc, hay: normAr(`${title} ${genre || ''}`),
+    state.catalog = (data.items || []).map(([id, title, art, feed, genre, cc, niche]) => ({
+      id, title, art, feed, genre, cc, niche: niche || '',
+      hay: normAr(`${title} ${genre || ''} ${niche || ''}`),
     }));
   } catch {
     state.catalog = [];
@@ -1228,8 +1237,15 @@ function searchCatalog(q, limit = 40) {
     }
     if (ok) hits.push([score, p]);
   }
-  hits.sort((a, b) => b[0] - a[0] || a[1].title.length - b[1].title.length);
-  return hits.slice(0, limit).map((h) => h[1]);
+  /* An Arabic query never sits above foreign-language rows while any Arabic
+     show matches: the title's script is the only reliable language signal. */
+  let list = hits;
+  if (/[\u0600-\u06FF]/.test(q)) {
+    const arabicHits = hits.filter((h) => isArabicTitle(h[1].title));
+    if (arabicHits.length) list = arabicHits;
+  }
+  list.sort((a, b) => b[0] - a[0] || a[1].title.length - b[1].title.length);
+  return list.slice(0, limit).map((h) => h[1]);
 }
 
 /* ---------------------------------------------------------------- *
