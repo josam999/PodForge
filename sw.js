@@ -1,16 +1,17 @@
 /* PodForge service worker.
-   The cache name carries the build stamp, so every release starts from an empty
-   cache and the old ones are deleted on activate. The app shell is fetched
-   network-first (the cache is only the offline fallback), which is what stops a
-   returning phone from running last week's app.js. Images and audio stay
-   cache-first because they never change once published. */
-const BUILD = '2026-12-13T22:21:44Z';
+   The cache name carries the build stamp and every shell URL carries the same
+   stamp in its query string, so a new build can never mix with old files. The
+   install pass fetches each shell file with cache:'reload' so it cannot copy a
+   stale HTTP-cache entry into the new cache. Navigations stay network-first;
+   stamped assets are immutable, so they are served from cache. */
+const BUILD = '2026-12-13T22:30:36Z';
 const CACHE = 'podforge-' + BUILD;
+const V = '?v=' + BUILD;
 const SHELL = [
   './',
   './index.html',
-  './css/app.css',
-  './js/app.js',
+  './css/app.css' + V,
+  './js/app.js' + V,
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -19,17 +20,19 @@ const SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(SHELL).catch(() => {}))
+    caches.open(CACHE)
+      .then((c) => Promise.all(SHELL.map((u) =>
+        fetch(new Request(u, { cache: 'reload' }))
+          .then((r) => (r && r.ok ? c.put(u, r) : null))
+          .catch(() => null)
+      )))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
+    caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
@@ -45,7 +48,7 @@ async function networkFirst(req) {
     const hit = await cache.match(req);
     if (hit) return hit;
     if (req.mode === 'navigate') {
-      const shell = await cache.match('./index.html');
+      const shell = (await cache.match('./index.html')) || (await cache.match('./'));
       if (shell) return shell;
     }
     throw err;
@@ -54,32 +57,29 @@ async function networkFirst(req) {
 
 async function cacheFirst(req) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(req);
-  const net = fetch(req)
-    .then((res) => {
-      if (res && res.ok) cache.put(req, res.clone());
-      return res;
-    })
-    .catch(() => hit);
-  return hit || net;
+  const hit = await cache.match(req, { ignoreSearch: false });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok) cache.put(req, res.clone());
+  return res;
 }
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-
-  // Never intercept the API, audio streams, or anything off-origin.
   if (url.pathname.startsWith('/api/')) return;
   if (/\.(mp3|m4a|aac|ogg|opus|mp4)$/i.test(url.pathname)) return;
   if (url.origin !== location.origin) return;
 
-  // Cover art: cached, refreshed in the background.
+  // A stamped asset never changes, so the cache is authoritative for it.
+  if (url.searchParams.get('v') === BUILD) {
+    event.respondWith(cacheFirst(req));
+    return;
+  }
   if (req.destination === 'image') {
     event.respondWith(cacheFirst(req));
     return;
   }
-
-  // Navigations, js, css, the catalog and the manifest: network first.
   event.respondWith(networkFirst(req));
 });

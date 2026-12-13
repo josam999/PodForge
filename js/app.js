@@ -1,7 +1,28 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:21:44Z';
+window.__podforgeBuild = '2026-12-13T22:30:36Z';
+
+/* The build id, checked against our own Worker instead of the CDN: if the Worker
+   says a newer build exists, reload exactly once. Guarded so it cannot loop, and
+   it runs on load and whenever the tab comes back to the foreground. */
+const BUILD_API = 'https://podforge-api.josami0001.workers.dev/api/version';
+async function checkBuild() {
+  try {
+    const res = await fetch(BUILD_API, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const here = window.__podforgeBuild;
+    if (!data || !data.build || !here || data.build === here) return;
+    if (sessionStorage.getItem('podforge.reloadedFor') === data.build) return;
+    sessionStorage.setItem('podforge.reloadedFor', data.build);
+    sessionStorage.setItem('podforge.reloads', String((Number(sessionStorage.getItem('podforge.reloads')) || 0) + 1));
+    location.reload();
+  } catch { /* offline: keep running what we have */ }
+}
+window.__pfCheckBuild = checkBuild;
+window.addEventListener('load', checkBuild);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 'use strict';
 
 const WORKER = 'https://podforge-api.josami0001.workers.dev';
@@ -1230,7 +1251,7 @@ if ('serviceWorker' in navigator) {
     location.reload();
   });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js')
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
       .then((reg) => reg.update().catch(() => {}))
       .catch(() => {});
   });

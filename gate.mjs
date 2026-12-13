@@ -662,6 +662,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('closing returns to the page he was on', false, 'the player screen never opened');
   }
 
+  /* ---- the build cannot go stale ---- */
+  const buildFiles = await page.evaluate(async () => {
+    const idx = await fetch('index.html?gate=' + Date.now(), { cache: 'no-store' }).then((r) => r.text());
+    const app = await fetch((idx.match(/src="(js\/app\.js[^"]*)"/) || [])[1] || 'js/app.js', { cache: 'no-store' }).then((r) => r.text());
+    const sw = await fetch('sw.js?gate=' + Date.now(), { cache: 'no-store' }).then((r) => r.text());
+    return {
+      cssStamped: /href="css\/app\.css\?v=[^"]+"/.test(idx),
+      jsStamped: /src="js\/app\.js\?v=[^"]+"/.test(idx),
+      updateViaCache: /updateViaCache:\s*'none'/.test(app),
+      installReload: /cache:\s*'reload'/.test(sw),
+      swVersioned: /const CACHE = 'podforge-' \+ BUILD/.test(sw),
+    };
+  });
+  check('the asset URLs carry the build stamp', buildFiles.cssStamped && buildFiles.jsStamped, JSON.stringify(buildFiles));
+  check('the worker registers with updateViaCache none', buildFiles.updateViaCache, JSON.stringify(buildFiles));
+  check('the install pass fetches the shell with cache reload', buildFiles.installReload && buildFiles.swVersioned, JSON.stringify(buildFiles));
+
+  const reloadOnce = await page.evaluate(async () => {
+    sessionStorage.removeItem('podforge.reloadedFor');
+    sessionStorage.removeItem('podforge.reloads');
+    const real = window.fetch;
+    window.fetch = (u, o) => (String(u).includes('/api/version')
+      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      : real(u, o));
+    window.__pfCheckBuild();
+    await new Promise((r) => setTimeout(r, 1200));
+    window.__pfCheckBuild();
+    await new Promise((r) => setTimeout(r, 800));
+    const reloads = Number(sessionStorage.getItem('podforge.reloads') || 0);
+    window.fetch = real;
+    return { reloads, guard: sessionStorage.getItem('podforge.reloadedFor') };
+  });
+  check('a newer build id reloads exactly once', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build', JSON.stringify(reloadOnce));
+
   /* ---- accounts: signup, code, sync, restore after a wipe ---- */
   const email = `gate+${Date.now()}@podforge.test`;
   const password = 'podforge-gate-123';

@@ -388,7 +388,20 @@ export default {
     if (path === '/api/feed') return feedRoute(url, request, ctx);
     if (path === '/api/radio') return radioRoute(url, request, ctx);
     if (path === '/api/audio') return audioRoute(request, url);
-    if (path.startsWith('/api/auth/') || path.startsWith('/api/me')) return authRoute(request, env, url);
+    if (path === '/api/version') {
+    const build = (await env.PODFORGE.get('build')) || '';
+    return json({ build }, 0, 200, { 'Cache-Control': 'no-store, max-age=0' });
+  }
+  if (path === '/api/build' && request.method === 'POST') {
+    const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
+    if (!gate) return json({ error: 'gate' }, 0, 403);
+    const { build } = await jsonBody(request);
+    const clean = String(build || '').slice(0, 40);
+    if (!clean) return json({ error: 'build' }, 0, 400);
+    await env.PODFORGE.put('build', clean);
+    return json({ ok: true, build: clean });
+  }
+  if (path.startsWith('/api/auth/') || path.startsWith('/api/me')) return authRoute(request, env, url);
 
     return json({ error: 'not found', path }, 0, 404);
   },
