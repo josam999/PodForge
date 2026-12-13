@@ -8,3 +8,10 @@ workers_dev = true
 
 [placement]
 mode = "smart"
+
+[[kv_namespaces]]
+binding = "PODFORGE"
+id = "e0a3c9bc83ea49adaa0065a99eb16762"
+
+[vars]
+MAIL_FROM = "josami0001@yahoo.com"

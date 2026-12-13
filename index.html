@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T18:49:37Z">
+<meta name="podforge-build" content="2026-12-13T19:21:15Z">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -106,6 +106,16 @@
   </section>
 
   <section class="view" id="view-library">
+    <div class="account" id="accountCard">
+      <div class="acc-copy">
+        <div class="acc-title" id="accTitle">احفظ ليستتك على حسابك</div>
+        <div class="acc-sub" id="accSub">سجّل دخولك، ولو مسحت بيانات الموبايل بالغلط اشتراكاتك ترجع تاني.</div>
+      </div>
+      <div class="acc-actions" id="accActions">
+        <button class="pill solid" id="accSignup">حساب جديد</button>
+        <button class="pill" id="accLogin">دخول</button>
+      </div>
+    </div>
     <div class="segmented" id="libSeg">
       <button class="seg active" data-seg="subs">اشتراكاتي</button>
       <button class="seg" data-seg="downloads">التحميلات</button>
@@ -174,6 +184,55 @@
     <span>مكتبتي</span>
   </button>
 </nav>
+
+<section class="fullplayer" id="fullPlayer" hidden aria-hidden="true">
+  <div class="fp-top">
+    <button class="fp-close" id="fpClose" aria-label="إغلاق المشغل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="fp-from" id="fpFrom">بيتشغل دلوقتي</div>
+    <span class="fp-spacer"></span>
+  </div>
+
+  <div class="fp-stage">
+    <div class="disc" id="disc">
+      <div class="disc-art" id="discArt"></div>
+      <div class="disc-hole"></div>
+    </div>
+  </div>
+
+  <div class="fp-meta">
+    <h1 id="fpTitle">—</h1>
+    <div id="fpSub"></div>
+  </div>
+
+  <div class="fp-seek">
+    <input type="range" id="fpSeek" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل">
+    <div class="fp-times"><span id="fpCur">0:00</span><span id="fpDur">--:--</span></div>
+  </div>
+
+  <div class="fp-controls">
+    <button class="fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M11 5 4 12l7 7"/><path d="M20 5v14"/></svg>
+      <span>15</span>
+    </button>
+    <button class="fp-btn play" id="fpPlay" aria-label="تشغيل">
+      <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+    </button>
+    <button class="fp-btn" id="fpFwd" aria-label="تقديم ٣٠ ثانية">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M13 5l7 7-7 7"/><path d="M4 5v14"/></svg>
+      <span>30</span>
+    </button>
+  </div>
+
+  <div class="fp-chips">
+    <button class="chipbtn" id="fpSpeed">سرعة ١×</button>
+    <button class="chipbtn" id="fpTimer">تايمر نوم</button>
+    <button class="chipbtn" id="fpDownload">تحميل</button>
+    <button class="chipbtn" id="fpSub">اشترك</button>
+  </div>
+  <div class="fp-sleep" id="fpSleep" hidden></div>
+</section>
 
 <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
 <div class="sheet" id="sheet" hidden>

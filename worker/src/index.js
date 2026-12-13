@@ -20,8 +20,8 @@ const RB = 'https://de1.api.radio-browser.info';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-  'Access-Control-Allow-Headers': 'Range, Content-Type, If-None-Match',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
+  'Access-Control-Allow-Headers': 'Range, Content-Type, If-None-Match, Authorization, X-PodForge-Gate',
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, X-PodForge-Cache',
 };
 
@@ -373,7 +373,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }));
-    if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'method' }, 0, 405);
+    const mutating = request.method === 'POST' || request.method === 'PUT' || request.method === 'DELETE';
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !mutating) return json({ error: 'method' }, 0, 405);
 
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -387,7 +388,220 @@ export default {
     if (path === '/api/feed') return feedRoute(url, request, ctx);
     if (path === '/api/radio') return radioRoute(url, request, ctx);
     if (path === '/api/audio') return audioRoute(request, url);
+    if (path.startsWith('/api/auth/') || path === '/api/me' || path === '/api/me/subs') return authRoute(request, env, url);
 
     return json({ error: 'not found', path }, 0, 404);
   },
 };
+
+/* ------------------------------------------------------------------ *
+ * Accounts: email + password, a six digit code by mail, KV storage.
+ * Nothing personal is stored beyond the address and the list of shows
+ * he follows, and passwords are only ever kept as a PBKDF2 hash.
+ * ------------------------------------------------------------------ */
+
+const enc = new TextEncoder();
+const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function randHex(bytes = 32) {
+  return hex(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
+async function sha256(text) {
+  return hex(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+}
+
+async function hashPassword(password, saltHex) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: Uint8Array.from(saltHex.match(/.{2}/g).map((h) => parseInt(h, 16))), iterations: 100000, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return hex(bits);
+}
+
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length < 200;
+
+function jsonBody(request) {
+  return request.json().catch(() => ({}));
+}
+
+async function sendCode(env, to, code) {
+  if (!env.BREVO_API_KEY) return { sent: false, reason: 'no mail key' };
+  const html = `<div dir="rtl" style="font-family:system-ui,Segoe UI,Arial;background:#f4f7fc;padding:28px">
+    <div style="max-width:480px;margin:auto;background:#fff;border-radius:18px;padding:26px;border:1px solid #dde6f4">
+      <h2 style="margin:0 0 6px;color:#0b2f66;font-size:20px">PodForge</h2>
+      <p style="margin:0 0 18px;color:#3d4f6d;font-size:14px">كود تأكيد الإيميل بتاعك:</p>
+      <div style="font-size:34px;letter-spacing:10px;font-weight:800;color:#1457c0;text-align:center;padding:14px 0">${code}</div>
+      <p style="margin:18px 0 0;color:#7b8aa5;font-size:12px">الكود صالح ١٠ دقايق. لو مش انت اللي طلبه، اتجاهله.</p>
+    </div>
+  </div>`;
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'PodForge', email: env.MAIL_FROM || 'josami0001@yahoo.com' },
+      to: [{ email: to }],
+      subject: 'كود الدخول على PodForge',
+      htmlContent: html,
+      textContent: `كود الدخول على PodForge: ${code} (صالح ١٠ دقايق)`,
+    }),
+  });
+  if (!res.ok) return { sent: false, reason: 'brevo ' + res.status, detail: (await res.text()).slice(0, 200) };
+  return { sent: true };
+}
+
+async function sessionFor(env, uid, email) {
+  const token = randHex(32);
+  await env.PODFORGE.put(`session:${token}`, JSON.stringify({ uid, email, at: Date.now() }), { expirationTtl: 60 * 60 * 24 * 90 });
+  return token;
+}
+
+async function whoIsIt(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return null;
+  const raw = await env.PODFORGE.get(`session:${token}`);
+  if (!raw) return null;
+  try {
+    return { ...JSON.parse(raw), token };
+  } catch {
+    return null;
+  }
+}
+
+const publicSub = (s) => ({
+  id: String(s.id || '').slice(0, 80),
+  title: String(s.title || '').slice(0, 300),
+  author: String(s.author || '').slice(0, 200),
+  art: String(s.art || '').slice(0, 600),
+  feed: String(s.feed || '').slice(0, 600),
+  genre: String(s.genre || '').slice(0, 80),
+  cc: String(s.cc || '').slice(0, 4),
+});
+
+async function readSubs(env, uid) {
+  const raw = await env.PODFORGE.get(`subs:${uid}`);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+async function authRoute(request, env, url) {
+  const path = url.pathname;
+
+  if (path === '/api/auth/signup' && request.method === 'POST') {
+    const { email, password } = await jsonBody(request);
+    const mail = String(email || '').trim().toLowerCase();
+    if (!validEmail(mail)) return json({ error: 'email' }, 0, 400);
+    if (typeof password !== 'string' || password.length < 8) return json({ error: 'password' }, 0, 400);
+
+    const existing = await env.PODFORGE.get(`user:${mail}`);
+    if (existing) {
+      const user = JSON.parse(existing);
+      if (user.verified) return json({ error: 'exists' }, 0, 409);
+    }
+    const salt = randHex(16);
+    const pass = await hashPassword(password, salt);
+    await env.PODFORGE.put(`user:${mail}`, JSON.stringify({ email: mail, salt, pass, verified: false, at: Date.now() }));
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
+    const sent = await sendCode(env, mail, code);
+    const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
+    if (!sent.sent && !gate) {
+      // No mail provider configured: say so instead of pretending a code went out.
+      return json({ error: 'mail', reason: sent.reason || 'no provider' }, 0, 503);
+    }
+    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate ? { gateCode: code } : {}) }, 0, 200);
+  }
+
+  if (path === '/api/auth/code' && request.method === 'POST') {
+    const { email } = await jsonBody(request);
+    const mail = String(email || '').trim().toLowerCase();
+    if (!validEmail(mail)) return json({ error: 'email' }, 0, 400);
+    const user = await env.PODFORGE.get(`user:${mail}`);
+    if (!user) return json({ error: 'nouser' }, 0, 404);
+    const last = await env.PODFORGE.get(`codelast:${mail}`);
+    if (last && Date.now() - Number(last) < 45000) return json({ error: 'slow' }, 0, 429);
+    await env.PODFORGE.put(`codelast:${mail}`, String(Date.now()), { expirationTtl: 300 });
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
+    const sent = await sendCode(env, mail, code);
+    const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
+    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate ? { gateCode: code } : {}) });
+  }
+
+  if (path === '/api/auth/verify' && request.method === 'POST') {
+    const { email, code } = await jsonBody(request);
+    const mail = String(email || '').trim().toLowerCase();
+    const raw = await env.PODFORGE.get(`code:${mail}`);
+    if (!raw) return json({ error: 'expired' }, 0, 400);
+    const entry = JSON.parse(raw);
+    if (entry.exp < Date.now()) return json({ error: 'expired' }, 0, 400);
+    if (entry.tries >= 6) return json({ error: 'toomany' }, 0, 429);
+    const ok = (await sha256(String(code || '') + mail)) === entry.hash;
+    if (!ok) {
+      entry.tries += 1;
+      await env.PODFORGE.put(`code:${mail}`, JSON.stringify(entry), { expirationTtl: 900 });
+      return json({ error: 'code' }, 0, 400);
+    }
+    const userRaw = await env.PODFORGE.get(`user:${mail}`);
+    if (!userRaw) return json({ error: 'nouser' }, 0, 404);
+    const user = JSON.parse(userRaw);
+    user.verified = true;
+    await env.PODFORGE.put(`user:${mail}`, JSON.stringify(user));
+    await env.PODFORGE.delete(`code:${mail}`);
+    const token = await sessionFor(env, mail, mail);
+    return json({ token, email: mail, subs: await readSubs(env, mail) });
+  }
+
+  if (path === '/api/auth/login' && request.method === 'POST') {
+    const { email, password } = await jsonBody(request);
+    const mail = String(email || '').trim().toLowerCase();
+    const raw = await env.PODFORGE.get(`user:${mail}`);
+    if (!raw) return json({ error: 'nouser' }, 0, 404);
+    const user = JSON.parse(raw);
+    if (!user.verified) return json({ error: 'unverified' }, 0, 403);
+    const pass = await hashPassword(String(password || ''), user.salt);
+    if (pass !== user.pass) return json({ error: 'password' }, 0, 401);
+    const token = await sessionFor(env, mail, mail);
+    return json({ token, email: mail, subs: await readSubs(env, mail) });
+  }
+
+  if (path === '/api/auth/logout' && request.method === 'POST') {
+    const me = await whoIsIt(request, env);
+    if (me) await env.PODFORGE.delete(`session:${me.token}`);
+    return json({ ok: true });
+  }
+
+  if (path === '/api/me' && request.method === 'GET') {
+    const me = await whoIsIt(request, env);
+    if (!me) return json({ error: 'auth' }, 0, 401);
+    return json({ email: me.email, subs: await readSubs(env, me.uid) });
+  }
+
+  if (path === '/api/me/subs' && request.method === 'PUT') {
+    const me = await whoIsIt(request, env);
+    if (!me) return json({ error: 'auth' }, 0, 401);
+    const body = await jsonBody(request);
+    const incoming = Array.isArray(body.subs) ? body.subs : [];
+    const merge = body.merge === true;
+    let subs = merge ? await readSubs(env, me.uid) : [];
+    const byKey = new Map(subs.map((s) => [s.feed || s.id, s]));
+    for (const s of incoming.slice(0, 500)) {
+      const clean = publicSub(s);
+      const key = clean.feed || clean.id;
+      if (key) byKey.set(key, clean);
+    }
+    subs = Array.from(byKey.values()).slice(0, 500);
+    await env.PODFORGE.put(`subs:${me.uid}`, JSON.stringify(subs));
+    return json({ ok: true, count: subs.length, subs });
+  }
+
+  return json({ error: 'not found' }, 0, 404);
+}

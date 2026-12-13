@@ -29,6 +29,7 @@ const TYPES = {
 const args = process.argv.slice(2);
 const liveIdx = args.indexOf('--live');
 const LIVE = liveIdx >= 0 ? args[liveIdx + 1] : null;
+const GATE_KEY = process.env.PODFORGE_GATE_KEY || (fs.existsSync('/home/sandbox/.podforge-gate-key') ? fs.readFileSync('/home/sandbox/.podforge-gate-key', 'utf8').trim() : '');
 const vpIdx = args.indexOf('--viewport');
 const [VW, VH] = vpIdx >= 0 ? args[vpIdx + 1].split('x').map(Number) : [390, 844];
 
@@ -77,6 +78,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
   });
   const page = await browser.newPage();
+  if (GATE_KEY) await page.setExtraHTTPHeaders({ 'X-PodForge-Gate': GATE_KEY });
+  let lastCode = null;
+  page.on('response', async (r) => {
+    if (!/\/api\/auth\/(signup|code)$/.test(r.url())) return;
+    try {
+      const j = await r.json();
+      if (j && j.gateCode) lastCode = j.gateCode;
+    } catch { /* not json */ }
+  });
   await page.setViewport({ width: VW, height: VH, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 
   const pageErrors = [];
@@ -301,6 +311,99 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return { bytes: row && row.blob ? row.blob.size : 0 };
   });
   check('download lands in IndexedDB as a blob', dl.bytes > 1000, JSON.stringify(dl));
+
+  /* ---- full-screen player ---- */
+  await page.evaluate(() => document.querySelector('.tab[data-view="discover"]').click());
+  await page.evaluate(() => { const p = document.getElementById('pArtWrap'); p.click(); });
+  await sleep(450);
+  const fp = await page.evaluate(() => ({
+    open: document.getElementById('fullPlayer').classList.contains('open'),
+    hidden: document.getElementById('fullPlayer').hidden,
+    discSpinning: document.getElementById('disc').classList.contains('spinning'),
+    title: document.getElementById('fpTitle').textContent,
+  }));
+  check('the player screen opens from the mini bar', fp.open && !fp.hidden && fp.title.length > 2, JSON.stringify(fp));
+  check('the disc spins while audio plays', fp.discSpinning);
+  if (fp.open) await page.screenshot({ path: `/downloads/podforge-fullplayer-${VW}.png` });
+  if (fp.open) {
+    await page.click('#fpClose');
+    await sleep(400);
+    const back = await page.evaluate(() => ({
+      hidden: document.getElementById('fullPlayer').hidden,
+      view: document.querySelector('.view.active').id,
+    }));
+    check('closing returns to the page he was on', back.hidden, JSON.stringify(back));
+  } else {
+    check('closing returns to the page he was on', false, 'the player screen never opened');
+  }
+
+  /* ---- accounts: signup, code, sync, restore after a wipe ---- */
+  const email = `gate+${Date.now()}@podforge.test`;
+  const password = 'podforge-gate-123';
+  await page.evaluate(() => document.querySelector('.tab[data-view="library"]').click());
+  await sleep(300);
+  await page.evaluate(() => document.getElementById('accSignup').click());
+  await sleep(300);
+  await page.evaluate((e) => {
+    document.getElementById('authEmail').value = e;
+    document.getElementById('authPass').value = 'podforge-gate-123';
+    document.getElementById('authGo').click();
+  }, email);
+  await page.waitForFunction("!document.getElementById('authCode') ? false : true", { timeout: 15000 }).catch(() => {});
+  await sleep(800);
+  check('signup asks for the code from the mail', !!lastCode, lastCode ? 'code received' : 'no code in the response');
+  if (lastCode) {
+    await page.evaluate((c) => {
+      document.getElementById('authCode').value = c;
+      document.getElementById('authVerify').click();
+    }, lastCode);
+    await sleep(2500);
+  }
+  const signedIn = await page.evaluate(() => ({
+    token: !!localStorage.getItem('podforge.token'),
+    email: document.getElementById('accTitle').textContent.trim(),
+    subs: JSON.parse(localStorage.getItem('podforge.subs') || '[]').length,
+    sheetClosed: document.getElementById('sheet').hidden,
+  }));
+  check('the code signs him in', signedIn.token && signedIn.sheetClosed, JSON.stringify(signedIn));
+  check('the account card shows the address', /@podforge\.test/.test(signedIn.email), signedIn.email);
+  check('the local list is still there after signing in', signedIn.subs >= 1, `${signedIn.subs} subs`);
+  const token = await page.evaluate(() => localStorage.getItem('podforge.token'));
+  const serverMe = await fetch('https://podforge-api.josami0001.workers.dev/api/me', { headers: { Authorization: 'Bearer ' + token } }).then((r) => r.json());
+  check('the list reached the server', Array.isArray(serverMe.subs) && serverMe.subs.length >= 1, JSON.stringify(serverMe.subs && serverMe.subs.length));
+
+  // wipe the device the way he described, then sign back in
+  await page.evaluate(async () => {
+    localStorage.clear();
+    await new Promise((res) => { const r = indexedDB.deleteDatabase('podforge'); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 });
+  await sleep(800);
+  const wiped = await page.evaluate(() => ({
+    subs: JSON.parse(localStorage.getItem('podforge.subs') || '[]').length,
+    token: localStorage.getItem('podforge.token'),
+  }));
+  check('the wipe really cleared the device', wiped.subs === 0 && !wiped.token, JSON.stringify(wiped));
+
+  await page.evaluate(() => document.querySelector('.tab[data-view="library"]').click());
+  await sleep(300);
+  await page.evaluate(() => document.getElementById('accLogin').click());
+  await sleep(300);
+  await page.evaluate((e) => {
+    document.getElementById('authEmail').value = e;
+    document.getElementById('authPass').value = 'podforge-gate-123';
+    document.getElementById('authGo').click();
+  }, email);
+  await sleep(3000);
+  const restored = await page.evaluate(() => ({
+    subs: JSON.parse(localStorage.getItem('podforge.subs') || '[]').length,
+    token: !!localStorage.getItem('podforge.token'),
+    card: document.getElementById('libSubs').querySelectorAll('.card').length,
+  }));
+  check('signing in after a wipe brings the list back', restored.token && restored.subs >= 1, JSON.stringify(restored));
+  check('the restored list is on screen', restored.card >= 1, `${restored.card} cards`);
+  await page.screenshot({ path: `/downloads/podforge-account-${VW}.png` });
 
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);

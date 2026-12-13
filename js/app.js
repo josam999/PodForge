@@ -624,6 +624,7 @@ function toggleSub(podcast) {
     btn.textContent = on ? 'مشترك ✓' : 'اشترك';
   }
   if (state.view === 'library') renderLibrary();
+  schedulePush();
 }
 
 /* ---------------------------------------------------------------- *
@@ -1243,8 +1244,307 @@ function searchCatalog(q, limit = 40) {
   loadTop();
   await loadDownloads();
   updatePlayer();
+  renderAccount();
+  if (authToken) pullSubs();
   document.documentElement.dataset.ready = '1';
 })();
 
 /* Test hook: the end-to-end gate drives the app through these. */
 window.__podforge = { state, searchCatalog, downloadEpisode, playEpisode, openShow };
+
+/* ================================================================ *
+ * Full-screen player
+ * ================================================================ */
+const fullPlayer = $('#fullPlayer');
+
+function openFullPlayer() {
+  if (!state.current) return;
+  syncFullPlayer();
+  fullPlayer.hidden = false;
+  fullPlayer.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => fullPlayer.classList.add('open'));
+}
+
+function closeFullPlayer() {
+  fullPlayer.classList.remove('open');
+  fullPlayer.setAttribute('aria-hidden', 'true');
+  setTimeout(() => { if (!fullPlayer.classList.contains('open')) fullPlayer.hidden = true; }, 210);
+}
+
+function syncFullPlayer() {
+  if (!state.current || fullPlayer.hidden) return;
+  const c = state.current;
+  $('#fpTitle').textContent = c.title || '—';
+  $('#fpSub').textContent = c.sub || '';
+  $('#fpFrom').textContent = c.live ? 'بث مباشر' : (c.sub ? 'بيتشغل من ' + c.sub : 'PodForge');
+  const art = safeHttp(c.art);
+  const holder = $('#discArt');
+  if (art) {
+    if (!holder.querySelector('img') || holder.querySelector('img').getAttribute('src') !== art) {
+      holder.innerHTML = `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">`;
+    }
+  } else {
+    holder.innerHTML = '';
+  }
+  const playing = !audio.paused && !audio.ended;
+  $('#disc').classList.toggle('spinning', playing);
+  $('#fpPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="fpPlayIcon"');
+  const live = !!c.live;
+  $('#fpSeek').disabled = live;
+  $('#fpDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
+  $('#fpCur').textContent = live ? '' : fmtTime(audio.currentTime);
+  if (!live && Number.isFinite(audio.duration) && audio.duration > 0) {
+    $('#fpSeek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+  }
+  $('#fpSpeed').textContent = `سرعة ${state.speed}×`;
+  $('#fpDownload').textContent = state.downloads[c.id] ? 'محمّلة ✓' : 'تحميل';
+  const subOn = c.podcast && isSubscribed(c.podcast.id);
+  $('#fpSub').textContent = subOn ? 'مشترك ✓' : 'اشترك';
+  $('#fpSub').classList.toggle('on', !!subOn);
+  if (state.sleepUntil || state.sleepEndOfEp) {
+    $('#fpSleep').hidden = false;
+    $('#fpSleep').textContent = 'تايمر النوم: ' + (state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000)));
+  } else {
+    $('#fpSleep').hidden = true;
+  }
+}
+
+$('#fpClose').addEventListener('click', closeFullPlayer);
+$('#fpPlay').addEventListener('click', togglePlay);
+$('#fpBack').addEventListener('click', () => skip(-15));
+$('#fpFwd').addEventListener('click', () => skip(30));
+$('#fpSeek').addEventListener('change', () => {
+  if (!state.current || state.current.live) return;
+  const d = audio.duration || 0;
+  audio.currentTime = (Number($('#fpSeek').value) / 1000) * d;
+  syncFullPlayer();
+});
+$('#fpSpeed').addEventListener('click', () => $('#pSpeed').click());
+$('#fpTimer').addEventListener('click', () => $('#pTimer').click());
+$('#fpDownload').addEventListener('click', () => $('#pDownload').click());
+$('#fpSub').addEventListener('click', () => {
+  const p = state.current && state.current.podcast;
+  if (!p) { toast('افتح صفحة البودكاست الأول'); return; }
+  toggleSub(p);
+  syncFullPlayer();
+});
+
+/* tapping the mini bar opens the player screen */
+$('#pArtWrap').addEventListener('click', openFullPlayer);
+$('#player .pmeta').addEventListener('click', openFullPlayer);
+['timeupdate', 'play', 'pause', 'loadedmetadata', 'ended'].forEach((ev) => {
+  audio.addEventListener(ev, () => { if (!fullPlayer.hidden) syncFullPlayer(); });
+});
+
+/* ================================================================ *
+ * Accounts: email + password, a code by mail, list synced to the edge
+ * ================================================================ */
+const TOKEN_KEY = 'podforge.token';
+const USER_KEY = 'podforge.user';
+let authToken = localStorage.getItem(TOKEN_KEY) || '';
+let pushTimer = null;
+
+const authHeaders = (extra = {}) => ({
+  'Content-Type': 'application/json',
+  ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
+  ...extra,
+});
+
+async function authCall(path, { method = 'POST', body } = {}) {
+  const res = await fetch(WORKER + path, { method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
+  let data = {};
+  try { data = await res.json(); } catch { /* empty */ }
+  if (!res.ok) {
+    const err = new Error(data.error || 'http ' + res.status);
+    err.code = data.error || String(res.status);
+    throw err;
+  }
+  return data;
+}
+
+function setSession(token, email) {
+  authToken = token || '';
+  if (authToken) {
+    localStorage.setItem(TOKEN_KEY, authToken);
+    localStorage.setItem(USER_KEY, email || '');
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+  renderAccount();
+}
+
+/* The local list is the truth the user built on this device: a sign-in adds
+   the account's shows to it and never replaces it. */
+function mergeSubs(incoming) {
+  const key = (s) => s.feed || s.id;
+  const seen = new Map(state.subs.map((s) => [key(s), s]));
+  let added = 0;
+  (incoming || []).forEach((s) => {
+    const k = key(s);
+    if (!k) return;
+    if (!seen.has(k)) {
+      seen.set(k, s);
+      added += 1;
+    }
+  });
+  state.subs = Array.from(seen.values()).slice(0, 500);
+  writeJson(K.subs, state.subs);
+  return added;
+}
+
+async function pullSubs() {
+  if (!authToken) return 0;
+  try {
+    const me = await authCall('/api/me', { method: 'GET' });
+    const added = mergeSubs(me.subs);
+    if (added) {
+      await pushSubs(false);
+      renderLibrary();
+      if (state.view === 'show' && state.show) {
+        const btn = $('#subBtn');
+        if (btn) { btn.textContent = isSubscribed(state.show.id) ? 'مشترك ✓' : 'اشترك'; }
+      }
+    }
+    renderAccount(me.email);
+    return added;
+  } catch (err) {
+    if (err.code === 'auth') setSession('', '');
+    return 0;
+  }
+}
+
+async function pushSubs(merge) {
+  if (!authToken) return;
+  try {
+    await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: !!merge } });
+    const stamp = new Date();
+    localStorage.setItem('podforge.synced', stamp.toISOString());
+    renderAccount();
+  } catch {
+    /* offline: the next change retries */
+  }
+}
+
+function schedulePush() {
+  if (!authToken) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushSubs(false), 800);
+}
+
+function renderAccount(emailOverride) {
+  const email = emailOverride || localStorage.getItem(USER_KEY) || '';
+  const title = $('#accTitle');
+  const sub = $('#accSub');
+  const actions = $('#accActions');
+  if (!title) return;
+  if (authToken) {
+    title.innerHTML = `<span class="acc-email">${esc(email || 'حسابك')}</span>`;
+    const synced = localStorage.getItem('podforge.synced');
+    sub.textContent = synced
+      ? 'ليستتك محفوظة على حسابك · آخر مزامنة ' + new Intl.DateTimeFormat('ar-EG', { hour: '2-digit', minute: '2-digit' }).format(new Date(synced))
+      : 'ليستتك محفوظة على حسابك';
+    actions.innerHTML = '<button class="pill ghost" id="accLogout">خروج</button>';
+    $('#accLogout').addEventListener('click', async () => {
+      try { await authCall('/api/auth/logout'); } catch { /* ignore */ }
+      setSession('', '');
+      toast('خرجت من حسابك، ليستتك لسه على الجهاز');
+    });
+  } else {
+    title.textContent = 'احفظ ليستتك على حسابك';
+    sub.textContent = 'سجّل دخولك، ولو مسحت بيانات الموبايل بالغلط اشتراكاتك ترجع تاني.';
+    actions.innerHTML = '<button class="pill solid" id="accSignup">حساب جديد</button><button class="pill" id="accLogin">دخول</button>';
+    $('#accSignup').addEventListener('click', () => authSheet('signup'));
+    $('#accLogin').addEventListener('click', () => authSheet('login'));
+  }
+}
+
+function authSheet(step, ctx = {}) {
+  const body = $('#sheetBody');
+  $('#sheetTitle').textContent = step === 'signup' ? 'حساب جديد' : step === 'login' ? 'دخول' : 'أكد الإيميل';
+  const render = (html) => {
+    body.innerHTML = html;
+    $('#sheetBackdrop').hidden = false;
+    $('#sheet').hidden = false;
+  };
+
+  if (step === 'signup' || step === 'login') {
+    render(`
+      <label class="field"><span>الإيميل</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" value="${esc(ctx.email || '')}" placeholder="name@example.com"></label>
+      <label class="field"><span>كلمة السر ${step === 'signup' ? '(٨ حروف على الأقل)' : ''}</span><input id="authPass" type="password" autocomplete="${step === 'signup' ? 'new-password' : 'current-password'}" placeholder="••••••••"></label>
+      <button class="primary" id="authGo">${step === 'signup' ? 'اعمل الحساب وابعتلي كود' : 'دخول'}</button>
+      <p class="err" id="authErr" hidden></p>
+      <p class="hint">${step === 'signup' ? 'هيبعتلك كود ٦ أرقام على الإيميل ده. الليستة اللي على الجهاز هتتضاف لحسابك مش العكس.' : 'لو نسيت كلمة السر، اعمل حساب جديد بنفس الإيميل مش هينفع — قولي وأنا أظبطها.'}</p>
+      <p class="hint"><button class="link" id="authSwap">${step === 'signup' ? 'عندي حساب بالفعل' : 'مفيش حساب؟ اعمل واحد'}</button></p>`);
+    $('#authSwap').addEventListener('click', () => authSheet(step === 'signup' ? 'login' : 'signup', { email: $('#authEmail').value }));
+    $('#authGo').addEventListener('click', async () => {
+      const email = $('#authEmail').value.trim();
+      const password = $('#authPass').value;
+      const err = $('#authErr');
+      const btn = $('#authGo');
+      err.hidden = true;
+      btn.disabled = true;
+      try {
+        if (step === 'signup') {
+          await authCall('/api/auth/signup', { body: { email, password } });
+          authSheet('code', { email, password });
+        } else {
+          const out = await authCall('/api/auth/login', { body: { email, password } });
+          setSession(out.token, out.email);
+          const added = mergeSubs(out.subs);
+          await pushSubs(true);
+          closeSheet();
+          renderLibrary();
+          renderAccount(out.email);
+          toast(added ? `دخلت، و${added} بودكاست من حسابك رجعوا` : 'دخلت، وليستتك محفوظة');
+        }
+      } catch (e) {
+        err.textContent = e.code === 'exists' ? 'الإيميل ده عليه حساب بالفعل، جرّب دخول.'
+          : e.code === 'password' ? 'كلمة السر غلط.'
+          : e.code === 'nouser' ? 'مفيش حساب بالإيميل ده.'
+          : e.code === 'unverified' ? 'الحساب مش متأكد. اعمل حساب تاني بنفس الإيميل عشان يبعت كود جديد.'
+          : e.code === 'mail' ? 'إرسال الإيميلات مش متظبط على السيرفر دلوقتي.'
+          : 'حصلت مشكلة. جرّب تاني.';
+        err.hidden = false;
+        btn.disabled = false;
+      }
+    });
+    return;
+  }
+
+  // code step
+  render(`
+    <label class="field"><span>الكود اللي وصلك على ${esc(ctx.email || '')}</span><input id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
+    <button class="primary" id="authVerify">تأكيد</button>
+    <p class="err" id="authErr" hidden></p>
+    <p class="hint"><button class="link" id="authResend">ابعت الكود تاني</button></p>`);
+  $('#authResend').addEventListener('click', async () => {
+    try {
+      await authCall('/api/auth/code', { body: { email: ctx.email } });
+      toast('بعتت كود جديد');
+    } catch (e) {
+      toast(e.code === 'slow' ? 'استنى شوية قبل ما تطلب كود تاني' : 'مش قادر أبعت دلوقتي');
+    }
+  });
+  $('#authVerify').addEventListener('click', async () => {
+    const code = $('#authCode').value.trim();
+    const err = $('#authErr');
+    err.hidden = true;
+    try {
+      const out = await authCall('/api/auth/verify', { body: { email: ctx.email, code } });
+      setSession(out.token, out.email);
+      const added = mergeSubs(out.subs);
+      await pushSubs(true);
+      closeSheet();
+      renderLibrary();
+      renderAccount(out.email);
+      toast(added ? `اتأكد، و${added} بودكاست من حسابك رجعوا` : 'اتأكد، وحسابك جاهز');
+    } catch (e) {
+      err.textContent = e.code === 'code' ? 'الكود غلط.'
+        : e.code === 'expired' ? 'الكود انتهى، اطلب واحد جديد.'
+        : e.code === 'toomany' ? 'محاولات كتير، اطلب كود جديد.'
+        : 'حصلت مشكلة، جرّب تاني.';
+      err.hidden = false;
+    }
+  });
+}
