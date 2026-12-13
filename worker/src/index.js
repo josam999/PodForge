@@ -58,7 +58,11 @@ async function fetchJson(url, ms) {
 /** Serve from the edge cache, otherwise run producer() and store the result. */
 async function cached(req, ctx, ttl, producer) {
   const cache = caches.default;
-  const key = new Request(req.url, { method: 'GET' });
+  // the version is part of the key, so a deploy never serves entries built by
+  // the previous code
+  const keyUrl = new URL(req.url);
+  keyUrl.searchParams.set('__v', VERSION);
+  const key = new Request(keyUrl.toString(), { method: 'GET' });
   const hit = await cache.match(key);
   if (hit) {
     const res = new Response(hit.body, hit);
