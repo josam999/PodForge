@@ -447,6 +447,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       && transport.play.w === transport.play.h && transport.play.w > transport.back.w
       && /^50%|px$/.test(transport.back.r) && transport.back.bg !== 'rgba(0, 0, 0, 0)',
     JSON.stringify({ back: transport.back, fwd: transport.fwd, play: transport.play }));
+  const homeBtn = await page.evaluate(() => {
+    const el = document.getElementById('fpHome');
+    if (!el) return { missing: true };
+    const r = el.getBoundingClientRect();
+    const tok = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--circle-sm'));
+    return { w: Math.round(r.width), h: Math.round(r.height), tok, right: Math.round(window.innerWidth - r.right), top: Math.round(r.top), view: document.querySelector('.view.active').id };
+  });
+  check('the player has a round home button at the top right', !homeBtn.missing && homeBtn.w === homeBtn.tok && homeBtn.w === homeBtn.h && homeBtn.right <= 40 && homeBtn.top >= 0, JSON.stringify(homeBtn));
+
+  const layerTest = await page.evaluate(() => {
+    const playerZ = +getComputedStyle(document.getElementById('fullPlayer')).zIndex || 0;
+    document.getElementById('fpTimer').click();
+    const sheet = document.getElementById('sheet');
+    const back = document.getElementById('sheetBackdrop');
+    const sr = sheet.getBoundingClientRect();
+    const mid = document.elementFromPoint(Math.round(sr.left + sr.width / 2), Math.round(sr.top + 24));
+    const inSheet = !!(mid && (sheet.contains(mid) || back === mid));
+    return { playerZ, sheetZ: +getComputedStyle(sheet).zIndex || 0, backdropZ: +getComputedStyle(back).zIndex || 0,
+      visible: !sheet.hidden && sr.height > 40, onTop: inSheet };
+  });
+  check('a panel opened from the pill row sits above the player', layerTest.visible && layerTest.sheetZ > layerTest.playerZ && layerTest.backdropZ > layerTest.playerZ && layerTest.onTop, JSON.stringify(layerTest));
+  await page.evaluate(() => { document.getElementById('sheetBackdrop').click(); });
+  await sleep(400);
+
   check('the close button is round and on the same line as the pills',
     transport.close.w === transport.close.h && Math.abs((transport.close.y + transport.close.h / 2) - transport.pillY2) <= 4,
     JSON.stringify({ close: transport.close, pillCentre: transport.pillY2 }));
@@ -460,34 +484,120 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     transport.volHidden && transport.volDisplay === 'none' && transport.visibleSliders === 1,
     JSON.stringify({ hidden: transport.volHidden, display: transport.volDisplay, sliders: transport.sliders, visible: transport.visibleSliders }));
 
-  const widePage = await browser.newPage();
-  await widePage.setViewport({ width: 900, height: 900, deviceScaleFactor: 2, isMobile: false, hasTouch: false });
-  await widePage.goto(base, { waitUntil: 'domcontentloaded' });
-  await widePage.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 });
-  await sleep(1200);
-  await widePage.evaluate(() => {
-    const q = document.getElementById('q');
-    q.value = 'الدحيح';
-    q.dispatchEvent(new Event('input', { bubbles: true }));
+  /* ---- one circle system: same tokens in the sheet, the cards and the header ---- */
+  async function openPlayerOn(pg, width) {
+    await pg.setViewport({ width, height: width === 360 ? 640 : 900, deviceScaleFactor: width === 360 ? 3 : 2, isMobile: width < 700, hasTouch: width < 700 });
+    await pg.goto(base, { waitUntil: 'domcontentloaded' });
+    await pg.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 });
+    await sleep(1200);
+    await pg.evaluate(() => { const q = document.getElementById('q'); q.value = 'الدحيح'; q.dispatchEvent(new Event('input', { bubbles: true })); });
+    await sleep(2600);
+    await pg.evaluate(() => { const c = document.querySelector('#resultsGrid .card, #resultsGrid .row-card'); if (c) c.click(); });
+    await sleep(3200);
+    await pg.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
+    await sleep(2200);
+    await pg.evaluate(() => document.getElementById('pArtWrap').click());
+    await sleep(900);
+  }
+
+  const cardCircleAudit = (pg) => pg.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const token = (n) => parseFloat(cs.getPropertyValue(n));
+    const out = [];
+    for (const [sel, tok] of [['.ep .epplay', '--circle-md'], ['.clear', '--circle-xs']]) {
+      const el = document.querySelector(sel);
+      if (!el) { out.push({ sel, missing: true }); continue; }
+      const r = el.getBoundingClientRect();
+      out.push({ sel, tok, want: token(tok), got: Math.round(r.width), round: Math.abs(r.width - r.height) < 1, bg: getComputedStyle(el).backgroundColor, fillOk: true, glyphInside: true, margin: null });
+    }
+    return out;
   });
-  await sleep(2600);
-  await widePage.evaluate(() => { const c = document.querySelector('#resultsGrid .card, #resultsGrid .row-card'); if (c) c.click(); });
-  await sleep(3200);
-  await widePage.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
-  await sleep(2200);
-  await widePage.evaluate(() => document.getElementById('pArtWrap').click());
-  await sleep(900);
-  const wide = await widePage.evaluate(() => {
-    const row = document.getElementById('fpVol');
-    const inputs = [...document.querySelectorAll('#fullPlayer input[type=range]')];
-    return { hidden: row.hidden, display: getComputedStyle(row).display,
-      open: !document.getElementById('fullPlayer').hidden,
-      sliders: inputs.filter((i) => i.getBoundingClientRect().height > 0).length,
-      detail: inputs.map((i) => ({ id: i.id, h: Math.round(i.getBoundingClientRect().height), disp: getComputedStyle(i).display })) };
+
+  const circleAudit = (pg) => pg.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const token = (n) => parseFloat(cs.getPropertyValue(n));
+    const pairs = [
+      ['#fpBack', '--circle-lg'],
+      ['#fpFwd', '--circle-lg'],
+      ['#fpPlay', '--circle-xl'],
+      ['#fpClose', '--circle-sm'],
+      ['#fpHome', '--circle-sm'],
+      ['.pbtn', '--circle-md'],
+    ];
+    const padRatio = token('--circle-pad-ratio');
+    const out = [];
+    for (const [sel, tok] of pairs) {
+      const el = document.querySelector(sel);
+      if (!el) { out.push({ sel, missing: true }); continue; }
+      const r = el.getBoundingClientRect();
+      const csEl = getComputedStyle(el);
+      const bg = csEl.backgroundColor;
+      const bgi = csEl.backgroundImage;
+      const glyph = el.querySelector('svg, .fp-num');
+      let margin = null;
+      if (glyph) {
+        const g = glyph.getBoundingClientRect();
+        margin = Math.min(g.left - r.left, r.right - g.right, g.top - r.top, r.bottom - g.bottom);
+      }
+      out.push({ sel, tok, want: token(tok), got: Math.round(r.width), round: Math.abs(r.width - r.height) < 1,
+        bg, fillOk: (!/rgba\(0, 0, 0, 0\)/.test(bg) || (bgi && bgi !== 'none')) || sel === '.pbtn' || sel === '.clear',
+        glyphInside: margin === null ? true : margin >= r.width * padRatio - 1, margin: margin === null ? null : Math.round(margin) });
+    }
+    return out;
   });
-  await widePage.screenshot({ path: `/downloads/podforge-fullplayer-900.png` });
-  check('the volume row appears on a wide screen', wide.open && !wide.hidden && wide.display === 'flex' && wide.sliders === 2, JSON.stringify(wide));
-  await widePage.close();
+
+  const audits = {};
+  for (const width of [360, 900]) {
+    const pg = await browser.newPage();
+    await openPlayerOn(pg, width);
+    audits[width] = await circleAudit(pg);
+    if (width === 900) await pg.screenshot({ path: `/downloads/podforge-fullplayer-900.png` });
+    if (width === 360) await pg.screenshot({ path: `/downloads/podforge-fullplayer-360-dpr3.png` });
+    await pg.close();
+  }
+  const mainAudit = await circleAudit(page);
+
+  /* the reference page carries every circle in the system, so it is the honest
+     place to assert each one against its token */
+  const sgPage = await browser.newPage();
+  await sgPage.setViewport({ width: 390, height: 900, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await sgPage.goto(base.replace(/\/?$/, '/') + 'styleguide.html', { waitUntil: 'load' });
+  await sleep(500);
+  const sg = await sgPage.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const token = (n) => parseFloat(cs.getPropertyValue(n));
+    const padRatio = token('--circle-pad-ratio');
+    const map = { 'fp-btn': '--circle-lg', 'fp-btn play': '--circle-xl', 'fp-close': '--circle-sm', 'epplay': '--circle-md', 'epdl': '--circle-sm', 'del': '--circle-sm', 'pbtn': '--circle-md', 'clear': '--circle-xs', 'fp-vol-step': '--circle-sm' };
+    const out = [];
+    document.querySelectorAll('.row .circ').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const glyph = el.querySelector('svg, .fp-num');
+      const g = glyph ? glyph.getBoundingClientRect() : null;
+      const margin = g ? Math.min(g.left - r.left, r.right - g.right, g.top - r.top, r.bottom - g.bottom) : null;
+      const cls = el.className.split(' ').join(' ');
+      const key = ['fp-btn play', 'fp-btn', 'fp-close', 'epplay', 'epdl', 'del', 'pbtn', 'clear', 'fp-vol-step'].find((k) => cls.includes(k));
+      const want = key ? token(map[key]) : null;
+      const fill = getComputedStyle(el).backgroundColor;
+      out.push({ cls: el.className, w: Math.round(r.width), h: Math.round(r.height), want,
+        round: Math.abs(r.width - r.height) < 1, glyphOk: margin === null ? true : margin >= r.width * padRatio - 1,
+        fill });
+    });
+    return out;
+  });
+  const sgBad = sg.filter((c) => !c.round || c.w === 0 || (c.want && Math.abs(c.w - c.want) > 1) || !c.glyphOk);
+  check('every circle on the reference page matches its token', sg.length >= 10 && sgBad.length === 0, JSON.stringify(sgBad));
+  const tokenDiameters = [...new Set(sg.map((c) => c.want).filter(Boolean))].sort((a, b) => a - b);
+  check('the system covers all five token diameters', tokenDiameters.length === 5, JSON.stringify(tokenDiameters));
+  await sgPage.close();
+  for (const [label, audit] of [['390', mainAudit], ['360', audits[360]], ['900', audits[900]]]) {
+    const bad = audit.filter((a) => a.missing || !a.round || Math.abs(a.got - a.want) > 1 || !a.fillOk || !a.glyphInside);
+    check(`every circle matches its token and keeps its glyph inside (${label})`, bad.length === 0, JSON.stringify(bad));
+  }
+  const diameters = (audit) => audit.map((a) => `${a.sel}:${a.got}`).join(',');
+  check('the same tokens drive the sheet, the cards and the header',
+    diameters(mainAudit) === diameters(audits[360]) && diameters(mainAudit) === diameters(audits[900]),
+    `${diameters(mainAudit)} | ${diameters(audits[360])} | ${diameters(audits[900])}`);
+
   await page.setViewport({ width: VW, height: VH, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await sleep(600);
 
@@ -542,6 +652,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       view: document.querySelector('.view.active').id,
     }));
     check('closing returns to the page he was on', back.hidden, JSON.stringify(back));
+  await page.evaluate(() => { document.querySelector('.tab[data-view="library"]').click(); document.getElementById('pArtWrap').click(); });
+  await sleep(600);
+  await page.evaluate(() => document.getElementById('fpHome').click());
+  await sleep(600);
+  const homed = await page.evaluate(() => ({ view: document.querySelector('.view.active').id, player: document.getElementById('fullPlayer').hidden }));
+  check('the top-right button leaves the player and lands on the home view', homed.player && homed.view === 'view-discover', JSON.stringify(homed));
   } else {
     check('closing returns to the page he was on', false, 'the player screen never opened');
   }

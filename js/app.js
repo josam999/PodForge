@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:01:50Z';
+window.__podforgeBuild = '2026-12-13T22:21:05Z';
 'use strict';
 
 const WORKER = 'https://podforge-api.josami0001.workers.dev';
@@ -833,8 +833,12 @@ function playStation(st) {
   updatePlayer();
 }
 
+function playingNow() {
+  return typeof state.wantPlaying === 'boolean' ? state.wantPlaying : (!audio.paused && !audio.ended);
+}
+
 function updatePlayer() {
-  const playing = !audio.paused && !audio.ended;
+  const playing = playingNow();
   syncDisc(playing);
   $('#pPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
   $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
@@ -855,10 +859,26 @@ function updatePlayer() {
   syncPlayerHeight();
 }
 
+/* The tap paints first: the button, the disc and the bar flip immediately and
+   the audio catches up. If the browser refuses to play, the paint rolls back. */
 function togglePlay() {
   if (!state.current) return;
-  if (audio.paused) audio.play().catch(() => toast('مش قادر أشغّل الحلقة دي'));
-  else audio.pause();
+  if (audio.paused) {
+    state.wantPlaying = true;
+    updatePlayer();
+    syncFullPlayer();
+    audio.play().catch(() => {
+      state.wantPlaying = false;
+      updatePlayer();
+      syncFullPlayer();
+      toast('مش قادر أشغّل الحلقة دي');
+    });
+  } else {
+    state.wantPlaying = false;
+    audio.pause();
+    updatePlayer();
+    syncFullPlayer();
+  }
 }
 
 function skip(sec) {
@@ -1321,6 +1341,21 @@ function discAnimation() {
   return discAnim;
 }
 
+/* A speed change eases over ~220ms so the disc never jumps; the angle itself is
+   never recomputed, only the rate the animation advances at. */
+function easeDiscRate(anim, target) {
+  if (state.discEase) cancelAnimationFrame(state.discEase);
+  const from = anim.playbackRate || 1;
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / 220);
+    anim.playbackRate = from + (target - from) * (1 - Math.pow(1 - k, 3));
+    if (k < 1) state.discEase = requestAnimationFrame(step);
+    else { anim.playbackRate = target; state.discEase = null; }
+  };
+  state.discEase = requestAnimationFrame(step);
+}
+
 function syncDisc(playing) {
   const disc = $('#disc');
   if (!disc) return;
@@ -1328,7 +1363,7 @@ function syncDisc(playing) {
   const anim = discAnimation();
   if (!anim) return;
   const rate = state.speed || 1;
-  if (anim.playbackRate !== rate) anim.playbackRate = rate;
+  if (anim.playbackRate !== rate) easeDiscRate(anim, rate);
   if (playing && anim.playState !== 'running') anim.play();
   else if (!playing && anim.playState === 'running') anim.pause();
 }
@@ -1352,7 +1387,7 @@ function syncFullPlayer() {
   } else {
     holder.innerHTML = '';
   }
-  const playing = !audio.paused && !audio.ended;
+  const playing = playingNow();
   syncDisc(playing);
   $('#fpPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="fpPlayIcon"');
   const live = !!c.live;
@@ -1376,6 +1411,14 @@ function syncFullPlayer() {
 }
 
 $('#fpClose').addEventListener('click', closeFullPlayer);
+/* The top-right button leaves the player and goes home; the bottom-left one
+   just dismisses the sheet back to the page he came from. */
+$('#fpHome').addEventListener('click', () => {
+  closeFullPlayer();
+  const home = document.querySelector('.tab[data-view="discover"]');
+  if (home) home.click();
+  else if (typeof showView === 'function') showView('discover');
+});
 $('#fpPlay').addEventListener('click', togglePlay);
 $('#fpBack').addEventListener('click', () => skip(-15));
 $('#fpFwd').addEventListener('click', () => skip(15));

@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T22:01:50Z">
+<meta name="podforge-build" content="2026-12-13T22:21:05Z">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -241,8 +241,12 @@
 
 <section class="fullplayer" id="fullPlayer" hidden aria-hidden="true">
   <div class="fp-top">
+    <button class="fp-home circ" id="fpHome" aria-label="رجوع للرئيسية">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7"/><path d="M6.5 10.6V19h11v-8.4"/></svg>
+    </button>
     <span class="fp-grip" aria-hidden="true"></span>
     <div class="fp-from" id="fpFrom">بيتشغل دلوقتي</div>
+    <span class="fp-top-gap" aria-hidden="true"></span>
   </div>
 
   <div class="fp-stage">
@@ -266,16 +270,14 @@
       </div>
     </div>
     <div class="fp-transport">
-      <button class="fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 6a6.5 6.5 0 1 0 6.2 4.6"/><path d="M12 3.4v3.2h3.2"/></svg>
-        <span class="fp-num">15</span>
+      <button class="fp-btn fp-skip" id="fpBack" aria-label="رجوع ١٥ ثانية">
+        <span class="fp-num" dir="ltr">−15</span>
       </button>
       <button class="fp-btn play" id="fpPlay" aria-label="تشغيل">
         <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
       </button>
-      <button class="fp-btn" id="fpFwd" aria-label="تقديم ١٥ ثانية">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 6a6.5 6.5 0 1 1-6.2 4.6"/><path d="M12 3.4v3.2H8.8"/></svg>
-        <span class="fp-num">15</span>
+      <button class="fp-btn fp-skip" id="fpFwd" aria-label="تقديم ١٥ ثانية">
+        <span class="fp-num" dir="ltr">+15</span>
       </button>
     </div>
   </div>

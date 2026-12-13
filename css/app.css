@@ -21,6 +21,27 @@
   --tabbar-h:62px;
   --safe-b:env(safe-area-inset-bottom,0px);
 }
+/* ---------------- one circle system ----------------
+   Every round control in PodForge comes from these tokens: the diameter, the
+   fill, the ink, the glyph size and the minimum padding between a glyph and the
+   circle's edge, expressed as a ratio of the diameter so it holds at any size.
+   Nothing round is allowed to hard-code its own size or colour. */
+:root{
+  --circle-xs:24px;
+  --circle-sm:34px;
+  --circle-md:40px;
+  --circle-lg:52px;
+  --circle-xl:66px;
+  --circle-fill:#1457c0;
+  --circle-fill-soft:rgba(20,87,192,.10);
+  --circle-ink:#ffffff;
+  --circle-ink-soft:var(--blue700);
+  --circle-border:0;
+  --circle-glyph-ratio:.42;
+  --circle-text-ratio:.27;
+  --circle-pad-ratio:.16;
+}
+
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -236,9 +257,9 @@ main{padding:6px 16px 0;min-width:0}
 .tab.active{color:var(--blue600)}
 
 /* sheet */
-.sheet-backdrop{position:fixed;inset:0;background:rgba(8,32,63,.34);z-index:60;animation:fade .18s ease}
+.sheet-backdrop{position:fixed;inset:0;background:rgba(8,32,63,.34);z-index:94;animation:fade .18s ease}
 .sheet{
-  position:fixed;inset-inline:0;bottom:0;z-index:61;background:#fff;
+  position:fixed;inset-inline:0;bottom:0;z-index:95;background:#fff;
   border-radius:22px 22px 0 0;padding:10px 18px calc(22px + var(--safe-b));
   max-width:560px;margin:0 auto;box-shadow:0 -14px 40px rgba(8,32,63,.2);
   animation:up .22s cubic-bezier(.22,.8,.3,1)
@@ -304,9 +325,12 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 }
 .fullplayer[hidden]{display:none}
 .fullplayer.open{transform:translateY(0)}
-.fp-top{display:flex;flex-direction:column;align-items:center;gap:7px;padding-top:2px}
-.fp-grip{width:42px;height:4px;border-radius:99px;background:var(--blue100)}
-.fp-from{font-size:11.5px;font-weight:700;color:var(--ink3)}
+.fp-top{display:grid;grid-template-columns:var(--circle-sm) 1fr var(--circle-sm);align-items:center;gap:8px;
+  padding-top:calc(2px + env(safe-area-inset-top,0px))}
+.fp-grip{width:42px;height:4px;border-radius:99px;background:var(--blue100);justify-self:center;grid-column:2}
+.fp-from{font-size:11.5px;font-weight:700;color:var(--ink3);grid-column:2;grid-row:2;text-align:center}
+.fp-home{grid-column:1;grid-row:1;--circle-size:var(--circle-sm);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
+.fp-top-gap{grid-column:3;grid-row:1}
 .fp-stage{flex:1;display:grid;place-items:center;min-height:0;padding:8px 0}
 .disc{width:min(74vw,300px,38vh);aspect-ratio:1/1;border-radius:50%;position:relative;
   background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
@@ -338,7 +362,8 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
   border:0;background:var(--blue600);color:#fff;box-shadow:0 8px 18px rgba(20,87,192,.22);cursor:pointer}
 .fp-btn:active{transform:scale(.96)}
 .fp-btn svg{width:23px;height:23px}
-.fp-num{position:absolute;font-size:10px;font-weight:800;color:#fff;letter-spacing:-.2px}
+.fp-num{font-size:15px;font-weight:800;color:#fff;line-height:1;letter-spacing:-.3px;
+  font-variant-numeric:tabular-nums;padding:0 2px}
 .fp-btn.play{width:66px;height:66px;background:linear-gradient(150deg,var(--blue500),var(--blue700));
   box-shadow:0 12px 26px rgba(20,87,192,.34)}
 .fp-btn.play svg{width:28px;height:28px}
@@ -358,14 +383,21 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .fp-vol-step{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;
   color:var(--blue700);font-weight:800;font-size:15px;line-height:1;display:grid;place-items:center;cursor:pointer}
 .fp-chips{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:nowrap;min-width:0}
-.fp-chips .chipbtn{height:36px;min-height:36px;padding:0 8px;font-size:11px;border-radius:12px;
+.fp-chips .chipbtn{height:36px;min-height:36px;padding:0 7px;font-size:11px;border-radius:12px;
   display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap}
+/* On the narrowest phones the row cannot keep a centred spacer beside the close
+   button without the last pill sliding under it, so the spacer goes and the
+   pills take the room. Nothing is allowed to overlap the close box. */
+@media (max-width:380px){
+  .fp-pillrow{grid-template-columns:1fr 36px}
+  .fp-pill-gap{display:none}
+  .fp-chips{gap:4px}
+  .fp-chips .chipbtn{padding:0 6px;font-size:10.5px}
+}
 @media (min-width:720px){
   .fullplayer{padding-inline:max(20px, calc((100% - 720px) / 2))}
   .fp-vol:not([hidden]){display:flex}
-  .fp-btn{width:58px;height:58px}
-  .fp-btn.play{width:78px;height:78px}
-  .fp-btn.play svg{width:32px;height:32px}
+  /* the circles keep their token sizes at every width: no per-breakpoint diameter */
   .fp-cover{width:52px;height:52px}
   .fp-titles h1{font-size:16px}
 }
@@ -441,9 +473,18 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
   color:var(--blue700);
 }
 /* The transport buttons are solid, not glass: a filled circle with the glyph
-   inside it, as in his mockup. */
-.fp-btn:not(.play){background:var(--blue600);border:1px solid rgba(255,255,255,.18);color:#fff;
-  box-shadow:0 8px 18px rgba(20,87,192,.26)}
+   inside it, at every width. The skip buttons carry their own class so the
+   fill never depends on a :not() selector, and the glass blur is switched off
+   on them (a translucent white circle is invisible on this background). */
+.fp-btn.fp-skip,.fp-btn:not(.play){
+  background:var(--blue600);
+  background-image:none;
+  border:0;
+  color:#fff;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  box-shadow:0 8px 18px rgba(20,87,192,.26);
+}
 .pill.solid,.fp-btn.play{
   background:linear-gradient(150deg, rgba(30,107,239,.94), rgba(15,63,134,.94));
   border:1px solid rgba(255,255,255,.35);
@@ -508,4 +549,44 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   .sheet{max-width:640px;bottom:0}
   .toast{bottom:24px}
   body.playing .toast{bottom:calc(var(--player-h,150px) + 26px)}
+}
+
+/* ---------------- circle system: the rules ----------------
+   Each control below only declares which token it uses; the geometry, the fill
+   and the glyph sizing all come from the shared rules, so the sheet, the cards
+   and the header cannot drift apart. */
+.circ,.fp-btn,.fp-close,.fp-home,.ep .epplay,.ep .epdl,.dl .del,.pbtn,.clear,.fp-vol-step{
+  width:var(--circle-size);height:var(--circle-size);border-radius:50%;display:grid;place-items:center;
+  flex:0 0 auto;position:relative;padding:0;border:var(--circle-border);
+  background:var(--circle-bg,var(--circle-fill));color:var(--circle-ink);
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.circ svg,.fp-btn svg,.fp-close svg,.fp-home svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.pbtn svg,.clear svg,.fp-vol-step svg{
+  width:calc(var(--circle-size) * var(--circle-glyph-ratio));height:calc(var(--circle-size) * var(--circle-glyph-ratio))}
+.circ .fp-num,.circ .circ-txt,.fp-btn .fp-num{font-size:calc(var(--circle-size) * var(--circle-text-ratio));font-weight:800;line-height:1;color:inherit}
+
+/* sizes */
+.fp-btn{--circle-size:var(--circle-lg)}
+.fp-btn.play{--circle-size:var(--circle-xl);--circle-bg:linear-gradient(150deg,var(--blue500),var(--blue700))}
+.fp-close{--circle-size:var(--circle-sm);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
+.ep .epplay{--circle-size:var(--circle-md)}
+.ep .epdl{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:var(--ink3)}
+.dl .del{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:#c0392b}
+.pbtn{--circle-size:var(--circle-md);--circle-bg:transparent;--circle-ink:var(--blue800)}
+.clear{--circle-size:var(--circle-xs);--circle-bg:transparent;--circle-ink:var(--ink3)}
+.fp-vol-step{--circle-size:var(--circle-sm);--circle-bg:#fff;--circle-ink:var(--blue700);--circle-border:1px solid var(--line)}
+
+/* the sheet's skip buttons are solid, always */
+.fp-btn.fp-skip{--circle-bg:var(--circle-fill);--circle-ink:#fff;box-shadow:0 8px 18px rgba(20,87,192,.26)}
+
+/* ---------------- motion ----------------
+   A little movement on the things he touches: the sheet slides, round buttons
+   answer a press, rows settle, the disc eases between speeds. Transform and
+   opacity only, 150-250ms, and nothing that delays a tap's result. */
+.sheet{transition:transform .22s cubic-bezier(.2,.8,.25,1)}
+.fp-btn,.fp-close,.fp-home,.circ,.epplay,.epdl,.del,.pbtn,.clear{transition:transform .13s ease-out}
+.fp-btn:active,.fp-close:active,.fp-home:active,.epplay:active,.epdl:active,.del:active,.pbtn:active,.clear:active{transform:scale(.93)}
+@keyframes settle{from{opacity:.001;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card,.row-card{animation:settle .2s cubic-bezier(.2,.8,.25,1) both}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
