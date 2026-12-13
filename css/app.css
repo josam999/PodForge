@@ -481,3 +481,31 @@ html.glass-off .pill,html.glass-off .chipbtn,html.glass-off .fp-btn,html.glass-o
 html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-off .tabbar{
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
+
+/* ---------------- desktop ----------------
+   The phone layout above is unchanged. From 1000px the bottom tab bar becomes a
+   side rail, the page widens to 1120px, the grids take more columns, and the
+   mini player sits centred in the content area instead of over the rail. */
+@media (min-width:1000px){
+  :root{--tabbar-h:0px}
+  body{padding-bottom:40px;padding-inline-start:96px}
+  body.playing{padding-bottom:calc(var(--player-h,150px) + 26px)}
+  .tabbar{
+    inset-inline:auto;inset-block:0;inset-inline-start:0;bottom:auto;
+    width:96px;height:100vh;flex-direction:column;justify-content:flex-start;gap:6px;
+    padding:18px 8px;border-top:0;border-inline-end:1px solid var(--line);
+    box-shadow:6px 0 18px rgba(12,40,90,.05);
+  }
+  .tab{flex:0 0 auto;width:100%;padding:12px 0;border-radius:14px;font-size:11.5px}
+  .tab.active{background:var(--blue50)}
+  .tab svg{width:24px;height:24px}
+  main{max-width:1120px;padding:10px 28px 0;margin:0 auto}
+  .top,.searchwrap{max-width:1120px;margin:0 auto;padding-inline:28px}
+  .searchwrap{top:0}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+  .radio-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  .player{max-width:760px;inset-inline-start:96px;bottom:0}
+  .sheet{max-width:640px;bottom:0}
+  .toast{bottom:24px}
+  body.playing .toast{bottom:calc(var(--player-h,150px) + 26px)}
+}
