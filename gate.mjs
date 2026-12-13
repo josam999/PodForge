@@ -113,6 +113,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('three tabs and a player', shell.tabs === 3 && shell.hasPlayer);
   check('build stamp present', /\d{4}-\d{2}-\d{2}/.test(shell.build), shell.build);
 
+  /* ---- first-run account prompt ---- */
+  const prompt0 = await page.evaluate(() => ({
+    shown: !document.getElementById('firstRun').hidden,
+    title: (document.querySelector('#firstRun .fr-title') || {}).textContent || '',
+  }));
+  check('the first-run account prompt shows on the home screen', prompt0.shown && /ليستتك/.test(prompt0.title), JSON.stringify(prompt0));
+  await page.evaluate(() => document.getElementById('frLater').click());
+  await sleep(200);
+  const prompt1 = await page.evaluate(() => ({ hidden: document.getElementById('firstRun').hidden, flag: localStorage.getItem('podforge.promptDismissed') }));
+  check('"بعدين" closes it for good', prompt1.hidden && prompt1.flag === '1', JSON.stringify(prompt1));
+
   /* ---- discovery ---- */
   await page
     .waitForFunction("Array.from(document.querySelectorAll('#topGrid .card img')).filter(i => i.complete && i.naturalWidth > 0).length >= 3", { timeout: 10000 })

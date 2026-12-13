@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T19:21:15Z">
+<meta name="podforge-build" content="2026-12-13T19:27:54Z">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -43,6 +43,17 @@
 <main id="main">
 
   <section class="view active" id="view-discover">
+    <div class="firstrun" id="firstRun" hidden>
+      <div class="fr-copy">
+        <div class="fr-title">ليستتك تفضل معاك</div>
+        <div class="fr-sub">اعمل حساب بإيميلك، ولو بيانات الموبايل اتمسحت بالغلط اشتراكاتك ترجع تاني.</div>
+      </div>
+      <div class="fr-actions">
+        <button class="pill solid" id="frSignup">اعمل حساب</button>
+        <button class="pill ghost" id="frLater">بعدين</button>
+      </div>
+    </div>
+
     <div id="continueWrap" class="sect" hidden>
       <h2 class="sect-title">استمرار الاستماع</h2>
       <div id="continueCard"></div>

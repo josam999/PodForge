@@ -1329,6 +1329,9 @@ $('#fpSub').addEventListener('click', () => {
   syncFullPlayer();
 });
 
+$('#frSignup') && $('#frSignup').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); authSheet('signup'); });
+$('#frLater') && $('#frLater').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); });
+
 /* tapping the mini bar opens the player screen */
 $('#pArtWrap').addEventListener('click', openFullPlayer);
 $('#player .pmeta').addEventListener('click', openFullPlayer);
@@ -1432,7 +1435,17 @@ function schedulePush() {
   pushTimer = setTimeout(() => pushSubs(false), 800);
 }
 
+const PROMPT_KEY = 'podforge.promptDismissed';
+
+function renderFirstRun() {
+  const el = $('#firstRun');
+  if (!el) return;
+  const dismissed = localStorage.getItem(PROMPT_KEY) === '1';
+  el.hidden = !!authToken || dismissed;
+}
+
 function renderAccount(emailOverride) {
+  renderFirstRun();
   const email = emailOverride || localStorage.getItem(USER_KEY) || '';
   const title = $('#accTitle');
   const sub = $('#accSub');

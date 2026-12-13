@@ -365,3 +365,13 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .sheet .primary:disabled{opacity:.55;box-shadow:none}
 .sheet .hint{font-size:11.5px;color:var(--ink3);margin:8px 0 0;line-height:1.5}
 .sheet .err{font-size:12px;color:#c0392b;margin:6px 0 0;font-weight:700}
+
+/* ---------------- first-run account prompt ---------------- */
+.firstrun{display:flex;gap:12px;align-items:center;background:linear-gradient(150deg,#eef4ff,#ffffff 70%);
+  border:1px solid var(--blue100);border-radius:18px;padding:13px 14px;margin:6px 0 14px;box-shadow:var(--shadow-sm)}
+.firstrun[hidden]{display:none}
+.firstrun .fr-copy{flex:1;min-width:0}
+.firstrun .fr-title{font-size:13.5px;font-weight:800;color:var(--blue900)}
+.firstrun .fr-sub{font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.45}
+.firstrun .fr-actions{display:flex;flex-direction:column;gap:6px;flex:none}
+.firstrun .pill{padding:7px 12px;font-size:12px}
