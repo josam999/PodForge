@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:30:36Z';
+window.__podforgeBuild = '2026-12-13T22:31:43Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1831,3 +1831,5 @@ go = function patchedGo(view, opts) {
   _goOriginal(view, opts);
   if (view === 'profile') renderProfile();
 };
+
+/* cache proof pass 1797201103 */
