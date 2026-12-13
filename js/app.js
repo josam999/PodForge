@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:49:31Z';
+window.__podforgeBuild = '2026-12-13T22:52:57Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1426,11 +1426,14 @@ function syncFullPlayer() {
   if (!live && Number.isFinite(audio.duration) && audio.duration > 0) {
     $('#fpSeek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
   }
-  $('#fpSpeed').textContent = `سرعة ${state.speed}×`;
-  $('#fpDownload').textContent = state.downloads[c.id] ? 'محمّلة ✓' : 'تحميل';
+  $('#fpSpeedLbl').textContent = `سرعة ${state.speed}×`;
+  const got = !!state.downloads[c.id];
+  $('#fpDownloadLbl').textContent = got ? 'محمّلة ✓' : 'تحميل';
+  $('#fpDownload').classList.toggle('on', got);
   const subOn = c.podcast && isSubscribed(c.podcast.id);
-  $('#fpSubscribe').textContent = subOn ? 'مشترك ✓' : 'اشترك';
+  $('#fpSubscribeLbl').textContent = subOn ? 'مشترك ✓' : 'اشترك';
   $('#fpSubscribe').classList.toggle('on', !!subOn);
+  $('#fpTimer').classList.toggle('on', !!(state.sleepUntil || state.sleepEndOfEp));
   if (state.sleepUntil || state.sleepEndOfEp) {
     $('#fpSleep').hidden = false;
     $('#fpSleep').textContent = 'تايمر النوم: ' + (state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000)));

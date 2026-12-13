@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T22:49:31Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-13T22:49:31Z">
+<meta name="podforge-build" content="2026-12-13T22:52:57Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-13T22:52:57Z">
 </head>
 <body>
 
@@ -273,22 +273,39 @@
       </button>
       <button class="circ fp-btn" id="fpFwd" aria-label="تقديم ١٥ ثانية"><span class="fp-num" dir="ltr">+15</span></button>
     </div>
-  </div>
 
-  <div class="fp-actions">
-    <button class="circ fp-act" id="fpTimer" aria-label="تايمر نوم">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16h12l-1.4-2.2V10a4.6 4.6 0 1 0-9.2 0v3.8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
-    </button>
-    <button class="circ fp-act" id="fpSpeed" aria-label="سرعة التشغيل"><span class="fp-num" dir="ltr">1×</span></button>
-    <button class="circ fp-act" id="fpDownload" aria-label="تحميل">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
-    </button>
-    <button class="circ fp-act" id="fpSubscribe" aria-label="اشترك">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
-    <button class="circ fp-act" id="fpClose" aria-label="إغلاق المشغل">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
+    <div class="fp-actions">
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="fpTimer" aria-label="تايمر نوم">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16h12l-1.4-2.2V10a4.6 4.6 0 1 0-9.2 0v3.8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="fpTimerLbl">تايمر نوم</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="fpSpeed" aria-label="سرعة التشغيل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 12.5 15.5 9"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="fpSpeedLbl">سرعة ١×</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="fpDownload" aria-label="تحميل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="fpDownloadLbl">تحميل</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="fpSubscribe" aria-label="اشترك">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="fpSubscribeLbl">اشترك</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="fpClose" aria-label="إغلاق المشغل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <span class="fp-act-lbl">إغلاق</span>
+      </div>
+    </div>
   </div>
 
   <div class="fp-vol" id="fpVol" hidden>
@@ -312,6 +329,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-13T22:49:31Z"></script>
+<script src="js/app.js?v=2026-12-13T22:52:57Z"></script>
 </body>
 </html>

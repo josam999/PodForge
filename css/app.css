@@ -575,7 +575,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-from{grid-column:2;grid-row:2;text-align:center;font-size:11.5px;font-weight:700;color:var(--ink3)}
 .fp-top-gap{grid-column:3;grid-row:1}
 .fp-now{display:flex;align-items:center;gap:12px;padding:6px 2px 2px}
-.vinyl{width:var(--circle-lg);height:var(--circle-lg);border-radius:50%;position:relative;flex:0 0 auto;
+.vinyl{width:var(--circle-xl);height:var(--circle-xl);border-radius:50%;position:relative;flex:0 0 auto;
   background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
   box-shadow:0 10px 22px rgba(8,32,63,.24), inset 0 0 0 4px rgba(255,255,255,.06);
   will-change:transform;transform:translateZ(0);backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -586,10 +586,13 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-titles{min-width:0}
 .fp-titles h1{font-size:14px;line-height:1.35;margin:0;color:var(--blue900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fp-titles div{font-size:11.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fp-stage{flex:1;display:grid;place-items:center;min-height:0;padding:6px 0}
+.fp-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;min-height:0;padding:6px 0}
 .fp-transport{display:flex;align-items:center;justify-content:center;gap:22px}
-.fp-actions{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:nowrap;
-  padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+.fp-actions{display:flex;align-items:flex-start;justify-content:center;gap:14px;flex-wrap:nowrap;width:100%;
+  padding:0 0 calc(4px + env(safe-area-inset-bottom,0px))}
+.fp-act-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.fp-act-lbl{font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap;max-width:64px;
+  overflow:hidden;text-overflow:ellipsis}
 .fp-act{--circle-size:var(--circle-md);--circle-bg:rgba(255,255,255,.78);--circle-ink:var(--blue700);
   border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(12,40,90,.10)}
 .fp-act.on{--circle-bg:var(--circle-fill);--circle-ink:#fff}
