@@ -399,6 +399,98 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the player screen opens from the mini bar', fp.open && !fp.hidden && fp.title.length > 2, JSON.stringify(fp));
   check('the disc spins while audio plays', fp.discSpinning);
 
+  const transport = await page.evaluate(() => {
+    const back = document.getElementById('fpBack');
+    const fwd = document.getElementById('fpFwd');
+    const play = document.getElementById('fpPlay');
+    const close = document.getElementById('fpClose');
+    const box = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top), r: cs.borderRadius, bg: cs.backgroundColor }; };
+    const b = box(back); const f = box(fwd); const pl = box(play); const cl = box(close);
+    return {
+      back: b, fwd: f, play: pl, close: cl,
+      volHidden: document.getElementById('fpVol').hidden,
+      volDisplay: getComputedStyle(document.getElementById('fpVol')).display,
+      sliders: document.querySelectorAll('#fullPlayer input[type=range]').length,
+      visibleSliders: [...document.querySelectorAll('#fullPlayer input[type=range]')].filter((i) => i.getBoundingClientRect().height > 0).length,
+      closeIsBottom: cl.x < Math.min(b.x, f.x, pl.x) || cl.x > Math.max(b.x, f.x, pl.x),
+      pillY: 0,
+      pills: ['fpDownload', 'fpTimer', 'fpSpeed', 'fpSubscribe'].map((id) => {
+        const el = document.getElementById(id); const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+        return { id, h: Math.round(r.height), r: cs.borderRadius, y: Math.round(r.top) };
+      }),
+      pillRowInside: (() => {
+        const row = document.querySelector('.fp-pillrow'); const r = row.getBoundingClientRect();
+        const cs = getComputedStyle(row);
+        return r.left >= 0 && r.right <= window.innerWidth + 0.5;
+      })(),
+      pillY2: ['fpDownload', 'fpTimer', 'fpSpeed', 'fpSubscribe']
+        .map((id) => document.getElementById(id).getBoundingClientRect())
+        .reduce((acc, r) => acc + r.top + r.height / 2, 0) / 4,
+      notClipped: (() => {
+        const fpEl = document.getElementById('fullPlayer');
+        const inside = [...fpEl.querySelectorAll('button, input, h1')].every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom <= window.innerHeight + 0.5 && r.top >= -0.5 && r.right <= window.innerWidth + 0.5 && r.left >= -0.5;
+        });
+        return inside && fpEl.scrollHeight <= fpEl.clientHeight + 1
+          && document.documentElement.scrollWidth <= window.innerWidth + 1;
+      })(),
+      offenders: [...document.getElementById('fullPlayer').querySelectorAll('button, input, h1')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return !(r.bottom <= window.innerHeight + 0.5 && r.top >= -0.5 && r.right <= window.innerWidth + 0.5 && r.left >= -0.5);
+      }).map((el) => ({ id: el.id || el.className, t: Math.round(el.getBoundingClientRect().top), b: Math.round(el.getBoundingClientRect().bottom), l: Math.round(el.getBoundingClientRect().left), rr: Math.round(el.getBoundingClientRect().right) })),
+      sheetH: (() => { const f = document.getElementById('fullPlayer'); return { scroll: f.scrollHeight, client: f.clientHeight, scrollW: f.scrollWidth, clientW: f.clientWidth }; })(),
+    };
+  });
+  check('the transport buttons are filled circles of the same size',
+    transport.back.w === transport.back.h && transport.fwd.w === transport.fwd.h && transport.back.w === transport.fwd.w
+      && transport.play.w === transport.play.h && transport.play.w > transport.back.w
+      && /^50%|px$/.test(transport.back.r) && transport.back.bg !== 'rgba(0, 0, 0, 0)',
+    JSON.stringify({ back: transport.back, fwd: transport.fwd, play: transport.play }));
+  check('the close button is round and on the same line as the pills',
+    transport.close.w === transport.close.h && Math.abs((transport.close.y + transport.close.h / 2) - transport.pillY2) <= 4,
+    JSON.stringify({ close: transport.close, pillCentre: transport.pillY2 }));
+  check('the three pills share one height and radius',
+    transport.pills.length === 4 && new Set(transport.pills.map((p) => p.h)).size === 1
+      && new Set(transport.pills.map((p) => p.r)).size === 1 && transport.pills.every((p) => p.h === 36),
+    JSON.stringify(transport.pills));
+  check('the pill row is centred and nothing is clipped',
+    transport.pillRowInside && transport.notClipped, JSON.stringify({ inside: transport.pillRowInside, clipped: transport.notClipped, offenders: transport.offenders, h: transport.sheetH }));
+  check('the volume row is hidden on a phone and only one slider shows',
+    transport.volHidden && transport.volDisplay === 'none' && transport.visibleSliders === 1,
+    JSON.stringify({ hidden: transport.volHidden, display: transport.volDisplay, sliders: transport.sliders, visible: transport.visibleSliders }));
+
+  const widePage = await browser.newPage();
+  await widePage.setViewport({ width: 900, height: 900, deviceScaleFactor: 2, isMobile: false, hasTouch: false });
+  await widePage.goto(base, { waitUntil: 'domcontentloaded' });
+  await widePage.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 });
+  await sleep(1200);
+  await widePage.evaluate(() => {
+    const q = document.getElementById('q');
+    q.value = 'الدحيح';
+    q.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await sleep(2600);
+  await widePage.evaluate(() => { const c = document.querySelector('#resultsGrid .card, #resultsGrid .row-card'); if (c) c.click(); });
+  await sleep(3200);
+  await widePage.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
+  await sleep(2200);
+  await widePage.evaluate(() => document.getElementById('pArtWrap').click());
+  await sleep(900);
+  const wide = await widePage.evaluate(() => {
+    const row = document.getElementById('fpVol');
+    const inputs = [...document.querySelectorAll('#fullPlayer input[type=range]')];
+    return { hidden: row.hidden, display: getComputedStyle(row).display,
+      open: !document.getElementById('fullPlayer').hidden,
+      sliders: inputs.filter((i) => i.getBoundingClientRect().height > 0).length,
+      detail: inputs.map((i) => ({ id: i.id, h: Math.round(i.getBoundingClientRect().height), disp: getComputedStyle(i).display })) };
+  });
+  await widePage.screenshot({ path: `/downloads/podforge-fullplayer-900.png` });
+  check('the volume row appears on a wide screen', wide.open && !wide.hidden && wide.display === 'flex' && wide.sliders === 2, JSON.stringify(wide));
+  await widePage.close();
+  await page.setViewport({ width: VW, height: VH, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await sleep(600);
+
   const discAngle = () => page.evaluate(() => {
     const m = getComputedStyle(document.getElementById('disc')).transform;
     if (!m || m === 'none') return 0;

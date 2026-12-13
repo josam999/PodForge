@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-13T21:14:37Z">
+<meta name="podforge-build" content="2026-12-13T21:56:54Z">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -241,11 +241,8 @@
 
 <section class="fullplayer" id="fullPlayer" hidden aria-hidden="true">
   <div class="fp-top">
-    <button class="fp-close" id="fpClose" aria-label="إغلاق المشغل">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
-    </button>
+    <span class="fp-grip" aria-hidden="true"></span>
     <div class="fp-from" id="fpFrom">بيتشغل دلوقتي</div>
-    <span class="fp-spacer"></span>
   </div>
 
   <div class="fp-stage">
@@ -255,35 +252,52 @@
     </div>
   </div>
 
-  <div class="fp-meta">
-    <h1 id="fpTitle">—</h1>
-    <div id="fpSub"></div>
-  </div>
-
   <div class="fp-seek">
     <input type="range" id="fpSeek" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل">
     <div class="fp-times"><span id="fpCur">0:00</span><span id="fpDur">--:--</span></div>
   </div>
 
-  <div class="fp-controls">
-    <button class="fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M11 5 4 12l7 7"/><path d="M20 5v14"/></svg>
-      <span>15</span>
-    </button>
-    <button class="fp-btn play" id="fpPlay" aria-label="تشغيل">
-      <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-    </button>
-    <button class="fp-btn" id="fpFwd" aria-label="تقديم ٣٠ ثانية">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M13 5l7 7-7 7"/><path d="M4 5v14"/></svg>
-      <span>30</span>
-    </button>
+  <div class="fp-bottom">
+    <div class="fp-id">
+      <div class="fp-cover" id="fpCover"></div>
+      <div class="fp-titles">
+        <h1 id="fpTitle">—</h1>
+        <div id="fpShow">—</div>
+      </div>
+    </div>
+    <div class="fp-transport">
+      <button class="fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 6a6.5 6.5 0 1 0 6.2 4.6"/><path d="M12 3.4v3.2h3.2"/></svg>
+        <span class="fp-num">15</span>
+      </button>
+      <button class="fp-btn play" id="fpPlay" aria-label="تشغيل">
+        <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+      <button class="fp-btn" id="fpFwd" aria-label="تقديم ١٥ ثانية">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 6a6.5 6.5 0 1 1-6.2 4.6"/><path d="M12 3.4v3.2H8.8"/></svg>
+        <span class="fp-num">15</span>
+      </button>
+    </div>
   </div>
 
-  <div class="fp-chips">
-    <button class="chipbtn" id="fpSpeed">سرعة ١×</button>
-    <button class="chipbtn" id="fpTimer">تايمر نوم</button>
-    <button class="chipbtn" id="fpDownload">تحميل</button>
-    <button class="chipbtn" id="fpSub">اشترك</button>
+  <div class="fp-vol" id="fpVol" hidden>
+    <button class="fp-vol-step" id="fpVolDown" aria-label="اخفض الصوت">−</button>
+    <svg class="fp-vol-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6"/></svg>
+    <input type="range" id="fpVolume" min="0" max="100" value="100" step="1" aria-label="الصوت">
+    <button class="fp-vol-step" id="fpVolUp" aria-label="علّي الصوت">+</button>
+  </div>
+
+  <div class="fp-pillrow">
+    <span class="fp-pill-gap" aria-hidden="true"></span>
+    <div class="fp-chips">
+      <button class="chipbtn" id="fpDownload">تحميل</button>
+      <button class="chipbtn" id="fpTimer">تايمر نوم</button>
+      <button class="chipbtn" id="fpSpeed">سرعة ١×</button>
+      <button class="chipbtn" id="fpSubscribe">اشترك</button>
+    </div>
+    <button class="fp-close" id="fpClose" aria-label="إغلاق المشغل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
   </div>
   <div class="fp-sleep" id="fpSleep" hidden></div>
 </section>

@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T21:14:37Z';
+window.__podforgeBuild = '2026-12-13T21:56:54Z';
 'use strict';
 
 const WORKER = 'https://podforge-api.josami0001.workers.dev';
@@ -1291,6 +1291,7 @@ const fullPlayer = $('#fullPlayer');
 function openFullPlayer() {
   if (!state.current) return;
   syncFullPlayer();
+  syncVolumeRow();
   fullPlayer.hidden = false;
   fullPlayer.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => fullPlayer.classList.add('open'));
@@ -1336,9 +1337,13 @@ function syncFullPlayer() {
   if (!state.current || fullPlayer.hidden) return;
   const c = state.current;
   $('#fpTitle').textContent = c.title || '—';
-  $('#fpSub').textContent = c.sub || '';
+  $('#fpShow').textContent = c.sub || '—';
   $('#fpFrom').textContent = c.live ? 'بث مباشر' : (c.sub ? 'بيتشغل من ' + c.sub : 'PodForge');
   const art = safeHttp(c.art);
+  const cover = $('#fpCover');
+  if (cover) cover.innerHTML = art
+    ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">`
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>';
   const holder = $('#discArt');
   if (art) {
     if (!holder.querySelector('img') || holder.querySelector('img').getAttribute('src') !== art) {
@@ -1360,8 +1365,8 @@ function syncFullPlayer() {
   $('#fpSpeed').textContent = `سرعة ${state.speed}×`;
   $('#fpDownload').textContent = state.downloads[c.id] ? 'محمّلة ✓' : 'تحميل';
   const subOn = c.podcast && isSubscribed(c.podcast.id);
-  $('#fpSub').textContent = subOn ? 'مشترك ✓' : 'اشترك';
-  $('#fpSub').classList.toggle('on', !!subOn);
+  $('#fpSubscribe').textContent = subOn ? 'مشترك ✓' : 'اشترك';
+  $('#fpSubscribe').classList.toggle('on', !!subOn);
   if (state.sleepUntil || state.sleepEndOfEp) {
     $('#fpSleep').hidden = false;
     $('#fpSleep').textContent = 'تايمر النوم: ' + (state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000)));
@@ -1373,7 +1378,7 @@ function syncFullPlayer() {
 $('#fpClose').addEventListener('click', closeFullPlayer);
 $('#fpPlay').addEventListener('click', togglePlay);
 $('#fpBack').addEventListener('click', () => skip(-15));
-$('#fpFwd').addEventListener('click', () => skip(30));
+$('#fpFwd').addEventListener('click', () => skip(15));
 $('#fpSeek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;
@@ -1383,12 +1388,52 @@ $('#fpSeek').addEventListener('change', () => {
 $('#fpSpeed').addEventListener('click', () => $('#pSpeed').click());
 $('#fpTimer').addEventListener('click', () => $('#pTimer').click());
 $('#fpDownload').addEventListener('click', () => $('#pDownload').click());
-$('#fpSub').addEventListener('click', () => {
+$('#fpSubscribe').addEventListener('click', () => {
   const p = state.current && state.current.podcast;
   if (!p) { toast('افتح صفحة البودكاست الأول'); return; }
   toggleSub(p);
   syncFullPlayer();
 });
+
+/* A web page cannot set the volume on iOS: assigning it is a silent no-op there.
+   So the row only appears on a wide screen in a browser that really honours it,
+   and it is never faked. */
+function volumeSettable() {
+  try {
+    const t = document.createElement('audio');
+    t.volume = 0.4;
+    return Math.abs(t.volume - 0.4) < 0.02;
+  } catch {
+    return false;
+  }
+}
+
+function syncVolumeRow() {
+  const row = $('#fpVol');
+  if (!row) return;
+  const wide = window.matchMedia('(min-width: 720px)').matches;
+  const show = wide && volumeSettable();
+  row.hidden = !show;
+  if (show) {
+    $('#fpVolume').value = String(Math.round((audio.muted ? 0 : audio.volume) * 100));
+  }
+}
+
+if ($('#fpVolume')) {
+  $('#fpVolume').addEventListener('input', () => {
+    const v = Number($('#fpVolume').value) / 100;
+    audio.volume = v;
+    audio.muted = v === 0;
+  });
+  $('#fpVolUp').addEventListener('click', () => { audio.muted = false; audio.volume = Math.min(1, Math.round((audio.volume + 0.1) * 10) / 10); syncVolumeRow(); });
+  $('#fpVolDown').addEventListener('click', () => { audio.volume = Math.max(0, Math.round((audio.volume - 0.1) * 10) / 10); syncVolumeRow(); });
+}
+window.addEventListener('resize', syncVolumeRow);
+if (window.matchMedia) {
+  const mq = window.matchMedia('(min-width: 720px)');
+  if (mq.addEventListener) mq.addEventListener('change', syncVolumeRow);
+  else if (mq.addListener) mq.addListener(syncVolumeRow);
+}
 
 $('#frSignup') && $('#frSignup').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); authSheet('signup'); });
 $('#frLater') && $('#frLater').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); });
