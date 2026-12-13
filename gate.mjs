@@ -680,7 +680,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the install pass fetches the shell with cache reload', buildFiles.installReload && buildFiles.swVersioned, JSON.stringify(buildFiles));
 
   const reloadOnce = await page.evaluate(async () => {
-    sessionStorage.removeItem('podforge.reloadedFor');
+    sessionStorage.removeItem('podforge.reloadFor');
     sessionStorage.removeItem('podforge.reloads');
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
@@ -692,9 +692,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await new Promise((r) => setTimeout(r, 800));
     const reloads = Number(sessionStorage.getItem('podforge.reloads') || 0);
     window.fetch = real;
-    return { reloads, guard: sessionStorage.getItem('podforge.reloadedFor') };
+    let guard = {};
+    try { guard = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}'); } catch { guard = {}; }
+    return { reloads, guard: guard.build, tries: guard.tries };
   });
-  check('a newer build id reloads exactly once', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build', JSON.stringify(reloadOnce));
+  check('a newer build id reloads exactly once and then waits', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
 
   /* ---- accounts: signup, code, sync, restore after a wipe ---- */
   const email = `gate+${Date.now()}@podforge.test`;

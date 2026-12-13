@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:31:56Z';
+window.__podforgeBuild = '2026-12-13T22:32:58Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -14,8 +14,16 @@ async function checkBuild() {
     const data = await res.json();
     const here = window.__podforgeBuild;
     if (!data || !data.build || !here || data.build === here) return;
-    if (sessionStorage.getItem('podforge.reloadedFor') === data.build) return;
-    sessionStorage.setItem('podforge.reloadedFor', data.build);
+    // The Worker knows the build the moment it is pushed, but the CDN can take a
+    // minute to serve it. So one reload per build per 45s, at most three tries:
+    // a phone that comes back too early simply tries again on the next visit.
+    let rec = {};
+    try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}') || {}; } catch { rec = {}; }
+    const sameBuild = rec.build === data.build;
+    if (sameBuild && Date.now() - (rec.at || 0) < 45000) return;
+    const tries = sameBuild ? (rec.tries || 0) : 0;
+    if (tries >= 3) return;
+    sessionStorage.setItem('podforge.reloadFor', JSON.stringify({ build: data.build, at: Date.now(), tries: tries + 1 }));
     sessionStorage.setItem('podforge.reloads', String((Number(sessionStorage.getItem('podforge.reloads')) || 0) + 1));
     location.reload();
   } catch { /* offline: keep running what we have */ }
