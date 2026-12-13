@@ -29,6 +29,8 @@ const TYPES = {
 const args = process.argv.slice(2);
 const liveIdx = args.indexOf('--live');
 const LIVE = liveIdx >= 0 ? args[liveIdx + 1] : null;
+const vpIdx = args.indexOf('--viewport');
+const [VW, VH] = vpIdx >= 0 ? args[vpIdx + 1].split('x').map(Number) : [390, 844];
 
 let pass = 0;
 const failures = [];
@@ -67,7 +69,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const server = LIVE ? null : await serve();
   const base = LIVE || `http://127.0.0.1:${PORT}/`;
-  console.log(`\nPodForge gate — ${base}\n`);
+  console.log(`\nPodForge gate — ${base} @ ${VW}x${VH}\n`);
 
   const browser = await puppeteer.launch({
     executablePath: '/usr/bin/google-chrome',
@@ -75,7 +77,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
   });
   const page = await browser.newPage();
-  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.setViewport({ width: VW, height: VH, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 
   const pageErrors = [];
   const consoleErrors = [];
@@ -102,6 +104,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('build stamp present', /\d{4}-\d{2}-\d{2}/.test(shell.build), shell.build);
 
   /* ---- discovery ---- */
+  await page
+    .waitForFunction("Array.from(document.querySelectorAll('#topGrid .card img')).filter(i => i.complete && i.naturalWidth > 0).length >= 3", { timeout: 10000 })
+    .catch(() => {});
   const discover = await page.evaluate(() => ({
     top: document.querySelectorAll('#topGrid .card').length,
     arabic: document.querySelectorAll('#arGrid .card').length,
@@ -129,6 +134,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('search returns results from the catalog', search.results >= 1, `${search.results} results, first "${search.first}"`);
   check('search hit is the right show', /الدحيح/.test(search.first), search.first);
+  const filler = await page.evaluate(() => ({
+    more: document.querySelectorAll('#resultsMoreGrid .card').length,
+    hidden: document.getElementById('resultsMoreWrap').hidden,
+    title: document.getElementById('resultsTitle').textContent,
+    title2: document.getElementById('resultsMoreTitle').textContent,
+  }));
+  check('a short result list fills the page', filler.more >= 4 && !filler.hidden, JSON.stringify(filler));
+  check('the result count is shown', /·\s*\d/.test(filler.title), filler.title);
+  await page.screenshot({ path: `/downloads/podforge-search-one-${VW}.png` });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '/downloads/podforge-search.png' });
 
   /* ---- open the show, read episodes over the live worker ---- */
@@ -199,7 +214,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('sleep timer shows a countdown', sleepState.shown && /تايمر/.test(sleepState.text), sleepState.text);
 
-  await page.screenshot({ path: '/downloads/podforge-player.png' });
+  const layout = await page.evaluate(() => {
+    const pl = document.getElementById('player').getBoundingClientRect();
+    const dl = document.getElementById('pDownload').getBoundingClientRect();
+    const tb = document.querySelector('.tabbar');
+    const tbRect = tb.getBoundingClientRect();
+    const t = document.getElementById('toast');
+    const tr = t.getBoundingClientRect();
+    const overlap = !t.hidden && !(tr.bottom <= dl.top || tr.top >= dl.bottom || tr.right <= dl.left || tr.left >= dl.right);
+    return {
+      playerTop: Math.round(pl.top), playerBottom: Math.round(pl.bottom),
+      chipBottom: Math.round(dl.bottom), tbTop: Math.round(tbRect.top),
+      tbBg: getComputedStyle(tb).backgroundColor, toastOverlaps: overlap, innerH: innerHeight,
+    };
+  });
+  check('player content fits inside the player', layout.chipBottom <= layout.playerBottom + 1, JSON.stringify(layout));
+  check('player sits above the bottom nav', layout.playerBottom <= layout.tbTop + 1, `${layout.playerBottom} vs ${layout.tbTop}`);
+  check('bottom nav is opaque', layout.tbBg === 'rgb(255, 255, 255)', layout.tbBg);
+  check('toast does not cover the player buttons', !layout.toastOverlaps, JSON.stringify(layout));
+  await page.screenshot({ path: `/downloads/podforge-player-${VW}.png` });
+
+
 
   /* ---- subscribe + library ---- */
   await page.click('#subBtn');

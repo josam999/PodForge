@@ -354,6 +354,7 @@ function onSearch() {
 async function runSearch(q) {
   if (!q || q.length < 2) {
     $('#resultsWrap').hidden = true;
+    $('#resultsMoreWrap').hidden = true;
     $('#topWrap').hidden = false;
     $('#arWrap').hidden = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc)).length === 0;
     $('#chipsWrap').hidden = false;
@@ -364,6 +365,7 @@ async function runSearch(q) {
   searchCtrl = new AbortController();
   $('#topWrap').hidden = true;
   $('#arWrap').hidden = true;
+  $('#resultsMoreWrap').hidden = true;
   $('#chipsWrap').hidden = true;
   $('#continueWrap').hidden = true;
   $('#resultsWrap').hidden = false;
@@ -375,20 +377,59 @@ async function runSearch(q) {
   const local = searchCatalog(q, 40);
   renderPodcastGrid(local, grid);
   if (!local.length) skeletons(grid, 4);
+  finishSearch(q, local, local);
 
   // Apple's search answers when it feels like it; merge it in if it does.
   try {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
     const remote = (data.items || []).filter((p) => !local.some((l) => (l.feed && l.feed === p.feed) || (l.id && l.id === p.id)));
-    if (remote.length) renderPodcastGrid([...local, ...remote], grid);
+    const all = [...local, ...remote];
+    if (remote.length) renderPodcastGrid(all, grid);
     else if (!local.length) renderPodcastGrid([], grid);
-    $('#resultsEmpty').hidden = local.length + remote.length > 0;
-    $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+    finishSearch(q, all, local);
   } catch (err) {
     if (err.name === 'AbortError') return;
-    $('#resultsEmpty').hidden = local.length > 0;
-    $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+    finishSearch(q, local, local);
   }
+}
+
+/* A page with one card in the corner reads as unfinished, so a short result
+   list gets a real second row under it instead of empty space. */
+function finishSearch(q, shown, local) {
+  const grid = $('#resultsGrid');
+  const total = shown.length;
+  $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
+  $('#resultsEmpty').hidden = total > 0;
+  $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+
+  const wrap = $('#resultsMoreWrap');
+  if (total >= 4) {
+    wrap.hidden = true;
+    return;
+  }
+  const seed = local[0] || shown[0] || null;
+  const taken = new Set(shown.map((p) => p.feed || p.id));
+  let more = state.catalog.filter((p) => !taken.has(p.feed || p.id) && seed && p.genre === seed.genre);
+  if (more.length < 6) {
+    more = more.concat(state.catalog.filter((p) => !taken.has(p.feed || p.id) && ARABIC_COUNTRIES.includes(p.cc)));
+  }
+  // Arabic shows first: an Arabic query should not fill up with English ones.
+  more.sort((a, b) => (ARABIC_COUNTRIES.includes(a.cc) ? 0 : 1) - (ARABIC_COUNTRIES.includes(b.cc) ? 0 : 1));
+  const seen = new Set();
+  more = more.filter((p) => {
+    const k = p.feed || p.id;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 12);
+  if (!more.length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  $('#resultsMoreTitle').textContent = seed && seed.genre ? `بودكاست تاني في «${seed.genre}»` : 'بودكاست تاني ممكن يعجبك';
+  renderPodcastGrid(more, $('#resultsMoreGrid'));
+  if (!grid.children.length) grid.innerHTML = '';
 }
 
 /* ---------------------------------------------------------------- *
@@ -596,6 +637,11 @@ function renderRadio(items) {
 /* ---------------------------------------------------------------- *
  * Player
  * ---------------------------------------------------------------- */
+function syncPlayerHeight() {
+  const h = player.hidden ? 0 : player.offsetHeight;
+  document.documentElement.style.setProperty('--player-h', h + 'px');
+}
+
 function setPlayerMeta({ title, sub, art }) {
   $('#pTitle').textContent = title || '—';
   $('#pSub').textContent = sub || '';
@@ -612,6 +658,7 @@ function setPlayerMeta({ title, sub, art }) {
   }
   player.hidden = false;
   document.body.classList.add('playing');
+  requestAnimationFrame(syncPlayerHeight);
 }
 
 function mediaSessionFor(meta) {
@@ -712,6 +759,7 @@ function updatePlayer() {
     $('#pSleep').hidden = true;
   }
   $('#pDownload').textContent = state.current && state.downloads[state.current.id] ? 'محمّلة ✓' : 'تحميل';
+  syncPlayerHeight();
 }
 
 function togglePlay() {
@@ -785,6 +833,7 @@ $('#pClose').addEventListener('click', () => {
   state.current = null;
   player.hidden = true;
   document.body.classList.remove('playing');
+  document.documentElement.style.setProperty('--player-h', '0px');
 });
 
 /* ---------------------------------------------------------------- *
