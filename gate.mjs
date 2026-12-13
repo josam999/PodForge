@@ -323,6 +323,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   check('download lands in IndexedDB as a blob', dl.bytes > 1000, JSON.stringify(dl));
 
+  /* ---- glass: labels still readable ---- */
+  const contrast = await page.evaluate(() => {
+    const nums = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+    const over = (fg, bg) => { const a = fg[3] === undefined ? 1 : fg[3]; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
+    const lum = ([r, g, b]) => {
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const page = [244, 247, 252];
+    const els = Array.from(document.querySelectorAll('.pill, .chipbtn, .fp-btn, .fp-close, .tab, .rc-sub, .primary')).filter((e) => e.offsetParent !== null && (e.textContent || '').trim().length > 0);
+    let worst = 99;
+    let label = '';
+    for (const e of els) {
+      const cs = getComputedStyle(e);
+      const fg = nums(cs.color);
+      let bg = nums(cs.backgroundColor);
+      const gradient = /gradient/.test(cs.backgroundImage);
+      if (gradient) bg = [20, 87, 192, 1];
+      else if (bg.length < 3 || (bg.length === 4 && bg[3] === 0)) bg = [...page, 1];
+      const bgSolid = bg.length === 4 ? over(bg, [...page, 1]) : bg.slice(0, 3);
+      const fgSolid = fg.length === 4 ? over(fg, [...bgSolid, 1]) : fg.slice(0, 3);
+      const L1 = lum(fgSolid);
+      const L2 = lum(bgSolid);
+      const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      if (ratio < worst) { worst = ratio; label = (e.textContent || '').trim().slice(0, 24); }
+    }
+    return { worst: +worst.toFixed(2), label, count: els.length };
+  });
+  check('glass button labels keep their contrast', contrast.worst >= 4.5, `worst ${contrast.worst}:1 on "${contrast.label}" of ${contrast.count}`);
+
   /* ---- full-screen player ---- */
   await page.evaluate(() => document.querySelector('.tab[data-view="discover"]').click());
   await page.evaluate(() => { const p = document.getElementById('pArtWrap'); p.click(); });

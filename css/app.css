@@ -231,7 +231,7 @@ main{padding:6px 16px 0;min-width:0}
   box-shadow:0 -6px 18px rgba(12,40,90,.06);
 }
 .tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:700;
-  color:var(--ink3);flex:1;padding:6px 0}
+  color:var(--ink2);flex:1;padding:6px 0}
 .tab svg{width:22px;height:22px}
 .tab.active{color:var(--blue600)}
 
@@ -390,3 +390,57 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
   color:var(--blue700);text-decoration:none;border-bottom:1px solid #eef2f9}
 .plink:last-child{border-bottom:0}
 .plink span{font-size:11px;font-weight:600;color:var(--ink3)}
+
+/* ---------------- glass: pills, top bar, player sheet ---------------- */
+:root{
+  --glass-bg:rgba(255,255,255,.60);
+  --glass-bg-strong:rgba(255,255,255,.74);
+  --glass-line:rgba(255,255,255,.75);
+  --glass-shadow:0 8px 22px rgba(12,40,90,.10), inset 0 1px 0 rgba(255,255,255,.75);
+  --glass-blur:saturate(130%) blur(12px);
+}
+.pill,.chipbtn,.fp-btn,.fp-close{
+  background:var(--glass-bg);
+  border:1px solid var(--glass-line);
+  box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-blur);
+  backdrop-filter:var(--glass-blur);
+  color:var(--blue700);
+}
+.pill.solid,.fp-btn.play{
+  background:linear-gradient(150deg, rgba(30,107,239,.94), rgba(15,63,134,.94));
+  border:1px solid rgba(255,255,255,.35);
+  color:#fff;
+  box-shadow:0 10px 24px rgba(20,87,192,.30), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.pill.ghost{background:rgba(255,255,255,.42);color:var(--ink2)}
+.chipbtn.on{background:linear-gradient(150deg, rgba(30,107,239,.94), rgba(15,63,134,.94));color:#fff;border-color:rgba(255,255,255,.3)}
+
+.top{
+  background:linear-gradient(180deg, rgba(255,255,255,.66), rgba(244,247,252,.42));
+  -webkit-backdrop-filter:var(--glass-blur);
+  backdrop-filter:var(--glass-blur);
+  border-bottom:1px solid rgba(255,255,255,.55);
+}
+.searchbar{
+  background:var(--glass-bg-strong);
+  border:1px solid var(--glass-line);
+  box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-blur);
+  backdrop-filter:var(--glass-blur);
+}
+.player{
+  background:linear-gradient(180deg, rgba(255,255,255,.80), rgba(251,253,255,.66));
+  border:1px solid var(--glass-line);
+  -webkit-backdrop-filter:var(--glass-blur);
+  backdrop-filter:var(--glass-blur);
+  box-shadow:0 -12px 34px rgba(12,40,90,.16), inset 0 1px 0 rgba(255,255,255,.8);
+}
+/* the nav stays fully opaque: content must never ghost through it */
+.tabbar{background:#ffffff}
+
+/* the matte fallback: same translucency, no blur (used if blur costs frames) */
+html.glass-off .pill,html.glass-off .chipbtn,html.glass-off .fp-btn,html.glass-off .fp-close,
+html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-off .tabbar{
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
