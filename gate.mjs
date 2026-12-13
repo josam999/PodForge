@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+/* PodForge end-to-end gate.
+ *
+ * Serves the real app on a local port, drives it in a phone-sized Chrome, and
+ * checks what the page actually does: search, opening a show over the live
+ * worker, playing, speed, sleep timer, subscribe, radio, download to IndexedDB,
+ * and reloading with the network off.
+ *
+ *   node gate.mjs                     # local copy
+ *   node gate.mjs --live <url>        # the deployed site
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PORT = 8123;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+const args = process.argv.slice(2);
+const liveIdx = args.indexOf('--live');
+const LIVE = liveIdx >= 0 ? args[liveIdx + 1] : null;
+
+let pass = 0;
+const failures = [];
+function check(name, ok, detail = '') {
+  if (ok) {
+    pass += 1;
+    console.log(`  ok   ${name}`);
+  } else {
+    failures.push(`${name}${detail ? ' — ' + detail : ''}`);
+    console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
+  }
+}
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    let file = path.join(ROOT, url === '/' ? 'index.html' : url);
+    if (!file.startsWith(ROOT)) {
+      res.writeHead(403).end();
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404).end('not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  const server = LIVE ? null : await serve();
+  const base = LIVE || `http://127.0.0.1:${PORT}/`;
+  console.log(`\nPodForge gate — ${base}\n`);
+
+  const browser = await puppeteer.launch({
+    executablePath: '/usr/bin/google-chrome',
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(String(e)));
+  page.on('console', (m) => {
+    if (m.type() === 'error') consoleErrors.push(m.text());
+  });
+
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 });
+  await sleep(1500);
+
+  /* ---- the shell ---- */
+  const shell = await page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    dir: document.documentElement.dir,
+    title: document.title,
+    build: document.querySelector('meta[name="podforge-build"]').content,
+    hasPlayer: !!document.getElementById('player'),
+    tabs: document.querySelectorAll('.tab').length,
+  }));
+  check('page is Arabic and RTL', shell.lang === 'ar' && shell.dir === 'rtl', `${shell.lang}/${shell.dir}`);
+  check('three tabs and a player', shell.tabs === 3 && shell.hasPlayer);
+  check('build stamp present', /\d{4}-\d{2}-\d{2}/.test(shell.build), shell.build);
+
+  /* ---- discovery ---- */
+  const discover = await page.evaluate(() => ({
+    top: document.querySelectorAll('#topGrid .card').length,
+    arabic: document.querySelectorAll('#arGrid .card').length,
+    catalog: window.__podforge.state.catalog.length,
+    images: Array.from(document.querySelectorAll('#topGrid .card img')).filter((i) => i.complete && i.naturalWidth > 0).length,
+  }));
+  check('top chart renders', discover.top >= 6, `${discover.top} cards`);
+  check('catalog is loaded', discover.catalog > 500, `${discover.catalog} podcasts`);
+  check('Arabic row renders', discover.arabic >= 6, `${discover.arabic} cards`);
+  check('cover art actually loads', discover.images >= 3, `${discover.images} images`);
+
+  await page.screenshot({ path: '/downloads/podforge-home.png' });
+
+  /* ---- search (offline catalog) ---- */
+  await page.evaluate(() => {
+    const q = document.getElementById('q');
+    q.value = 'الدحيح';
+    q.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await sleep(1200);
+  const search = await page.evaluate(() => ({
+    results: document.querySelectorAll('#resultsGrid .card').length,
+    first: (document.querySelector('#resultsGrid .card .ct') || {}).textContent || '',
+    title: document.getElementById('resultsTitle').textContent,
+  }));
+  check('search returns results from the catalog', search.results >= 1, `${search.results} results, first "${search.first}"`);
+  check('search hit is the right show', /الدحيح/.test(search.first), search.first);
+  await page.screenshot({ path: '/downloads/podforge-search.png' });
+
+  /* ---- open the show, read episodes over the live worker ---- */
+  await page.click('#resultsGrid .card');
+  await page.waitForFunction(
+    "document.querySelectorAll('#epList .ep .epplay:not(.sk)').length > 0 || document.querySelector('#epList .empty')",
+    { timeout: 30000 }
+  );
+  const show = await page.evaluate(() => ({
+    title: (document.querySelector('#showHero h1') || {}).textContent || '',
+    episodes: document.querySelectorAll('#epList .ep').length,
+    firstEp: (document.querySelector('#epList .ep .ept') || {}).textContent || '',
+    error: !!document.querySelector('#epList .empty'),
+  }));
+  check('show page opens with its title', show.title.length > 2, show.title);
+  check('episodes come back from the feed', show.episodes >= 3 && !show.error, `${show.episodes} episodes`);
+  check('episode has a title', show.firstEp.length > 2, show.firstEp);
+  await page.screenshot({ path: '/downloads/podforge-show.png' });
+
+  /* ---- playback ---- */
+  await page.click('#epList .ep .epplay');
+  await sleep(2500);
+  const playing = await page.evaluate(() => {
+    const a = document.getElementById('audio');
+    return {
+      hasSrc: !!a.getAttribute('src'),
+      paused: a.paused,
+      readyState: a.readyState,
+      playerShown: !document.getElementById('player').hidden,
+      title: document.getElementById('pTitle').textContent,
+      mediaSession: 'mediaSession' in navigator && !!navigator.mediaSession.metadata,
+      rate: a.playbackRate,
+    };
+  });
+  check('player opens and takes the episode', playing.playerShown && playing.hasSrc, `readyState ${playing.readyState}`);
+  check('audio is actually playing', !playing.paused || playing.readyState >= 2, `paused=${playing.paused} rs=${playing.readyState}`);
+  check('lock-screen metadata is set', playing.mediaSession);
+
+  /* ---- speed ---- */
+  await page.click('#pSpeed');
+  await sleep(300);
+  const speedOpts = await page.evaluate(() => document.querySelectorAll('#sheetBody .opt').length);
+  check('speed sheet lists the speeds', speedOpts >= 9, `${speedOpts} options`);
+  await page.evaluate(() => {
+    const opt = Array.from(document.querySelectorAll('#sheetBody .opt')).find((b) => b.textContent.trim().startsWith('1.5'));
+    opt.click();
+  });
+  await sleep(300);
+  const rate = await page.evaluate(() => ({
+    rate: document.getElementById('audio').playbackRate,
+    label: document.getElementById('pSpeed').textContent,
+    stored: localStorage.getItem('podforge.speed'),
+  }));
+  check('1.5x is applied to the element', Math.abs(rate.rate - 1.5) < 0.001, String(rate.rate));
+  check('speed is remembered', rate.stored === '1.5', String(rate.stored));
+
+  /* ---- sleep timer ---- */
+  await page.click('#pTimer');
+  await sleep(300);
+  await page.evaluate(() => {
+    const opt = Array.from(document.querySelectorAll('#sheetBody .opt')).find((b) => b.textContent.includes('٥ دقايق'));
+    opt.click();
+  });
+  await sleep(1200);
+  const sleepState = await page.evaluate(() => ({
+    shown: !document.getElementById('pSleep').hidden,
+    text: document.getElementById('pSleep').textContent,
+  }));
+  check('sleep timer shows a countdown', sleepState.shown && /تايمر/.test(sleepState.text), sleepState.text);
+
+  await page.screenshot({ path: '/downloads/podforge-player.png' });
+
+  /* ---- subscribe + library ---- */
+  await page.click('#subBtn');
+  await sleep(400);
+  const subs = await page.evaluate(() => JSON.parse(localStorage.getItem('podforge.subs') || '[]').length);
+  check('subscribe is stored', subs >= 1, `${subs} subscriptions`);
+  await page.evaluate(() => document.querySelector('.tab[data-view="library"]').click());
+  await sleep(600);
+  const lib = await page.evaluate(() => document.querySelectorAll('#libSubs .card').length);
+  check('library lists the subscription', lib >= 1, `${lib} cards`);
+
+  /* ---- radio ---- */
+  await page.evaluate(() => document.querySelector('.tab[data-view="radio"]').click());
+  await page.waitForFunction("document.querySelectorAll('#radioGrid .rcard').length > 3", { timeout: 25000 }).catch(() => {});
+  const radio = await page.evaluate(() => ({
+    stations: document.querySelectorAll('#radioGrid .rcard').length,
+    first: (document.querySelector('#radioGrid .rn') || {}).textContent || '',
+    title: document.getElementById('radioTitle').textContent,
+  }));
+  check('radio stations load', radio.stations > 3, `${radio.stations} stations, "${radio.first}"`);
+  await page.screenshot({ path: '/downloads/podforge-radio.png' });
+
+  /* ---- download to IndexedDB (small real file through the worker) ---- */
+  const dl = await page.evaluate(async () => {
+    const ep = {
+      id: 'gate-test-episode',
+      title: 'حلقة اختبار التحميل',
+      audio: 'https://download.samplelib.com/mp3/sample-3s.mp3',
+      duration: 3,
+    };
+    try {
+      await window.__podforge.downloadEpisode(ep, { title: 'اختبار', art: '' });
+    } catch (e) {
+      return { error: String(e) };
+    }
+    const db = await new Promise((res, rej) => {
+      const r = indexedDB.open('podforge', 1);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const row = await new Promise((res) => {
+      const tx = db.transaction('audio', 'readonly');
+      const g = tx.objectStore('audio').get('gate-test-episode');
+      g.onsuccess = () => res(g.result);
+      g.onerror = () => res(null);
+    });
+    return { bytes: row && row.blob ? row.blob.size : 0 };
+  });
+  check('download lands in IndexedDB as a blob', dl.bytes > 1000, JSON.stringify(dl));
+
+  /* ---- offline reload ---- */
+  await page.setOfflineMode(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await sleep(2500);
+  const offline = await page.evaluate(() => ({
+    ready: document.documentElement.dataset.ready,
+    cards: document.querySelectorAll('#topGrid .card, #arGrid .card').length,
+    catalog: window.__podforge ? window.__podforge.state.catalog.length : 0,
+    controlled: !!navigator.serviceWorker.controller,
+  }));
+  check('app still opens with the network off', offline.ready === '1' && offline.cards > 0, JSON.stringify(offline));
+  check('service worker is controlling the page', offline.controlled);
+  await page.setOfflineMode(false);
+
+  /* ---- no crashes ---- */
+  check('no uncaught page errors', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+
+  await browser.close();
+  if (server) server.close();
+
+  console.log(`\n${pass} passed, ${failures.length} failed${failures.length ? ' — gate is CLOSED' : ' — gate is OPEN'}\n`);
+  if (failures.length) {
+    failures.forEach((f) => console.log('  - ' + f));
+    process.exit(1);
+  }
+})();

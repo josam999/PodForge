@@ -1,0 +1,1119 @@
+/* PodForge — one player for every podcast and radio station.
+   Arabic RTL UI. Search goes through the PodForge edge worker, which caches
+   the open sources at the edge; audio always comes from the publisher. */
+'use strict';
+
+const WORKER = 'https://podforge-api.josami0001.workers.dev';
+const K = {
+  subs: 'podforge.subs',
+  progress: 'podforge.progress',
+  speed: 'podforge.speed',
+  last: 'podforge.last',
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+const esc = (v) =>
+  String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const safeHttp = (u) => {
+  try {
+    const url = new URL(String(u || ''), location.href);
+    return /^https?:$/.test(url.protocol) ? url.toString() : '';
+  } catch {
+    return '';
+  }
+};
+
+/* Arabic-aware normaliser: people type ا for أ, ه for ة, and leave out the
+   little marks, so both sides of a search get flattened before comparing. */
+const normAr = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const ARABIC_COUNTRIES = ['eg', 'sa', 'ae', 'ma', 'dz', 'tn', 'jo', 'kw', 'qa', 'bh', 'lb', 'iq'];
+
+const fmtTime = (sec) => {
+  if (!Number.isFinite(sec) || sec < 0) return '--:--';
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+
+const fmtDate = (iso) => {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return '';
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(t));
+  } catch {
+    return new Date(t).toISOString().slice(0, 10);
+  }
+};
+
+const fmtBytes = (n) => {
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const mb = n / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 0 : 1)} ميجا` : `${Math.max(1, Math.round(n / 1024))} كيلو`;
+};
+
+const readJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const writeJson = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked */
+  }
+};
+
+/* ---------------------------------------------------------------- *
+ * IndexedDB — downloaded audio
+ * ---------------------------------------------------------------- */
+let dbPromise = null;
+function db() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open('podforge', 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains('audio')) d.createObjectStore('audio');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+async function idbRun(mode, fn) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction('audio', mode);
+    const store = tx.objectStore('audio');
+    let out;
+    try {
+      out = fn(store);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : out);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+const idbPut = (key, val) => idbRun('readwrite', (s) => s.put(val, key));
+const idbGet = (key) => idbRun('readonly', (s) => s.get(key));
+const idbDel = (key) => idbRun('readwrite', (s) => s.delete(key));
+const idbAll = () =>
+  idbRun('readonly', (s) => {
+    const out = [];
+    const cur = s.openCursor();
+    cur.onsuccess = () => {
+      const c = cur.result;
+      if (c) {
+        out.push(c.value);
+        c.continue();
+      }
+    };
+    return { get result() { return out; } };
+  });
+
+/* ---------------------------------------------------------------- *
+ * State
+ * ---------------------------------------------------------------- */
+const state = {
+  view: 'discover',
+  podcasts: [],
+  show: null,
+  episodes: [],
+  epAsc: false,
+  radio: [],
+  radioCountry: 'EG',
+  subs: readJson(K.subs, []),
+  progress: readJson(K.progress, {}),
+  speed: Number(readJson(K.speed, 1)) || 1,
+  downloads: {},
+  current: null,
+  sleepUntil: 0,
+  sleepEndOfEp: false,
+  loading: false,
+};
+
+const audio = $('#audio');
+const player = $('#player');
+
+/* ---------------------------------------------------------------- *
+ * Toast
+ * ---------------------------------------------------------------- */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/* ---------------------------------------------------------------- *
+ * API
+ * ---------------------------------------------------------------- */
+async function api(path, params = {}, signal) {
+  const url = new URL(WORKER + path);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+  });
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error('api ' + res.status);
+  return res.json();
+}
+
+/* ---------------------------------------------------------------- *
+ * Views
+ * ---------------------------------------------------------------- */
+function go(view, opts = {}) {
+  state.view = view;
+  $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
+  if (view === 'library') renderLibrary();
+  if (view === 'radio' && !state.radio.length) loadRadio();
+  if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+/* ---------------------------------------------------------------- *
+ * Cards
+ * ---------------------------------------------------------------- */
+function artFallback() {
+  return `<svg class="ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>`;
+}
+
+function podcastCard(p) {
+  const art = safeHttp(p.art);
+  const btn = document.createElement('button');
+  btn.className = 'card';
+  btn.type = 'button';
+  btn.innerHTML = `
+    <div class="art">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : artFallback()}</div>
+    <div class="ct">${esc(p.title)}</div>
+    <div class="ca">${esc(p.author || p.genre || '')}</div>`;
+  btn.addEventListener('click', () => openShow(p));
+  const im = btn.querySelector('img');
+  if (im) im.addEventListener('error', () => { im.remove(); });
+  return btn;
+}
+
+function renderPodcastGrid(list, target) {
+  target.innerHTML = '';
+  list.forEach((p) => target.appendChild(podcastCard(p)));
+}
+
+function skeletons(target, n = 6) {
+  target.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.className = 'card';
+    d.innerHTML = `<div class="art sk"></div><div class="ct sk" style="height:12px;margin-top:10px"></div><div class="ca sk" style="height:10px;width:60%"></div>`;
+    target.appendChild(d);
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * Discover
+ * ---------------------------------------------------------------- */
+const SUGGESTIONS = ['بودكاست عربي', 'أخبار', 'كوميدي', 'قصص', 'تكنولوجيا', 'رياضة', 'تاريخ', 'جرايم'];
+
+function renderChips() {
+  const wrap = $('#chips');
+  wrap.innerHTML = '';
+  SUGGESTIONS.forEach((s) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s;
+    b.addEventListener('click', () => {
+      $('#q').value = s;
+      $('#clearQ').hidden = false;
+      runSearch(s);
+    });
+    wrap.appendChild(b);
+  });
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.textContent = '+ بودكاست بلينك RSS';
+  add.addEventListener('click', addByLink);
+  wrap.appendChild(add);
+}
+
+function addByLink() {
+  const raw = window.prompt('حط لينك RSS بتاع البودكاست:', '');
+  const feed = safeHttp(raw && raw.trim());
+  if (!feed) {
+    if (raw) toast('اللينك مش صالح');
+    return;
+  }
+  openShow({ id: '', title: 'بودكاست جديد', author: '', art: '', feed, genre: '', cc: 'us' });
+}
+
+async function loadTop(force = false) {
+  const grid = $('#topGrid');
+  if (!grid.children.length || force) skeletons(grid, 6);
+  try {
+    const data = await api('/api/top', { cc: 'eg', limit: 24 });
+    if (!data.items || !data.items.length) throw new Error('empty');
+    renderPodcastGrid(data.items.map((p) => ({ ...p, cc: 'eg' })), grid);
+  } catch (err) {
+    const fallback = state.catalog.filter((p) => p.cc === 'eg').slice(0, 18);
+    if (fallback.length) {
+      renderPodcastGrid(fallback, grid);
+      if (force) toast('بوريك قايمة محفوظة، أبل مش بيجاوب دلوقتي');
+    } else {
+      grid.innerHTML = `<p class="empty">مش قادر أجيب القائمة دلوقتي. جرّب البحث.</p>`;
+    }
+  }
+}
+
+function renderArabicRow() {
+  const grid = $('#arGrid');
+  if (!grid) return;
+  const rows = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc)).slice(0, 18);
+  if (!rows.length) {
+    $('#arWrap').hidden = true;
+    return;
+  }
+  $('#arWrap').hidden = false;
+  renderPodcastGrid(rows, grid);
+}
+
+function renderContinue() {
+  const last = readJson(K.last, null);
+  const wrap = $('#continueWrap');
+  if (!last || !last.id) {
+    wrap.hidden = true;
+    return;
+  }
+  const prog = state.progress[last.id];
+  const at = prog && prog.t > 5 ? prog.t : 0;
+  wrap.hidden = false;
+  const card = $('#continueCard');
+  card.innerHTML = `
+    <button class="ep" type="button" id="continueBtn">
+      <span class="epplay">${playIcon()}</span>
+      <span class="epmeta">
+        <span class="ept">${esc(last.title)}</span>
+        <span class="eps">${esc(last.sub || '')}${at ? ' · وقفت عند ' + fmtTime(at) : ''}</span>
+      </span>
+    </button>`;
+  $('#continueBtn').addEventListener('click', () => {
+    if (last.kind === 'station') {
+      playStation(last.station);
+    } else {
+      playEpisode(last.episode, last.podcast || null);
+    }
+  });
+}
+
+function playIcon() {
+  return `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>`;
+}
+function pauseIcon() {
+  return `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>`;
+}
+
+/* ---------------------------------------------------------------- *
+ * Search
+ * ---------------------------------------------------------------- */
+let searchTimer = null;
+let searchCtrl = null;
+
+function onSearch() {
+  const q = $('#q').value.trim();
+  $('#clearQ').hidden = !q;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    if (state.view === 'radio') runRadioSearch(q);
+    else runSearch(q);
+  }, 320);
+}
+
+async function runSearch(q) {
+  if (!q || q.length < 2) {
+    $('#resultsWrap').hidden = true;
+    $('#topWrap').hidden = false;
+    $('#arWrap').hidden = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc)).length === 0;
+    $('#chipsWrap').hidden = false;
+    renderContinue();
+    return;
+  }
+  if (searchCtrl) searchCtrl.abort();
+  searchCtrl = new AbortController();
+  $('#topWrap').hidden = true;
+  $('#arWrap').hidden = true;
+  $('#chipsWrap').hidden = true;
+  $('#continueWrap').hidden = true;
+  $('#resultsWrap').hidden = false;
+  $('#resultsEmpty').hidden = true;
+  $('#resultsTitle').textContent = `نتايج «${q}»`;
+  const grid = $('#resultsGrid');
+
+  // The catalog lives in the app, so the first results are instant and work offline.
+  const local = searchCatalog(q, 40);
+  renderPodcastGrid(local, grid);
+  if (!local.length) skeletons(grid, 4);
+
+  // Apple's search answers when it feels like it; merge it in if it does.
+  try {
+    const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
+    const remote = (data.items || []).filter((p) => !local.some((l) => (l.feed && l.feed === p.feed) || (l.id && l.id === p.id)));
+    if (remote.length) renderPodcastGrid([...local, ...remote], grid);
+    else if (!local.length) renderPodcastGrid([], grid);
+    $('#resultsEmpty').hidden = local.length + remote.length > 0;
+    $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    $('#resultsEmpty').hidden = local.length > 0;
+    $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * Show + episodes
+ * ---------------------------------------------------------------- */
+async function openShow(podcast) {
+  state.show = podcast;
+  state.episodes = [];
+  go('show');
+  const hero = $('#showHero');
+  const art = safeHttp(podcast.art);
+  const subscribed = isSubscribed(podcast.id);
+  hero.innerHTML = `
+    <div class="cover">${art ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">` : artFallback()}</div>
+    <div class="hmeta">
+      <h1>${esc(podcast.title)}</h1>
+      <div class="ha">${esc(podcast.author || '')}</div>
+      <div class="show-actions">
+        <button class="pill ${subscribed ? 'ghost' : 'solid'}" id="subBtn">${subscribed ? 'مشترك ✓' : 'اشترك'}</button>
+      </div>
+    </div>`;
+  $('#subBtn').addEventListener('click', () => toggleSub(podcast));
+  $('#epList').innerHTML = `<div class="ep"><div class="epplay sk"></div><div class="epmeta"><div class="ept sk" style="height:12px"></div><div class="eps sk" style="height:10px;width:50%;margin-top:6px"></div></div></div>`.repeat(4);
+  $('#epSort').textContent = state.epAsc ? 'الأقدم أولًا' : 'الأحدث أولًا';
+
+  try {
+    let feed = podcast.feed;
+    if (!feed && podcast.id) {
+      const lk = await api('/api/lookup', { id: podcast.id, cc: podcast.cc || 'us' });
+      if (lk.item && lk.item.feed) {
+        feed = lk.item.feed;
+        podcast.feed = feed;
+        if (!podcast.art && lk.item.art) podcast.art = lk.item.art;
+        if (!podcast.author && lk.item.author) podcast.author = lk.item.author;
+      }
+    }
+    if (!feed) throw new Error('no feed');
+    const data = await api('/api/feed', { u: feed });
+    state.episodes = (data.episodes || []).map((e) => ({ ...e, podcastTitle: podcast.title }));
+    if (!podcast.art && data.image) podcast.art = data.image;
+    if (data.description && !podcast.description) podcast.description = data.description;
+    if (podcast.description) {
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = podcast.description;
+      hero.querySelector('.hmeta').insertBefore(desc, hero.querySelector('.show-actions'));
+    }
+    renderEpisodes();
+  } catch (err) {
+    $('#epList').innerHTML = `<p class="empty">مش قادر أقرأ حلقات البودكاست ده دلوقتي. جرّب تاني بعد شوية.</p>`;
+  }
+}
+
+function renderEpisodes() {
+  const list = state.episodes.slice().sort((a, b) => {
+    const da = Date.parse(a.date || 0) || 0;
+    const db = Date.parse(b.date || 0) || 0;
+    return state.epAsc ? da - db : db - da;
+  });
+  const wrap = $('#epList');
+  wrap.innerHTML = '';
+  if (!list.length) {
+    wrap.innerHTML = `<p class="empty">البودكاست ده مفيهوش حلقات في الفيد بتاعه.</p>`;
+    return;
+  }
+  list.forEach((ep) => {
+    const row = document.createElement('div');
+    row.className = 'ep';
+    const prog = state.progress[ep.id];
+    const pct = prog && prog.d > 0 ? Math.min(100, (prog.t / prog.d) * 100) : 0;
+    const dl = state.downloads[ep.id] ? 'done' : '';
+    row.innerHTML = `
+      <button class="epplay" type="button" aria-label="تشغيل">${playIcon()}</button>
+      <div class="epmeta">
+        <div class="ept">${esc(ep.title)}</div>
+        <div class="eps">${esc(fmtDate(ep.date))}${ep.duration ? ' · ' + fmtTime(ep.duration) : ''}${prog && prog.t > 5 ? ' · وقفت عند ' + fmtTime(prog.t) : ''}</div>
+      </div>
+      <button class="epdl ${dl}" type="button" aria-label="تحميل الحلقة">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/></svg>
+      </button>
+      ${pct > 0 ? `<div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}`;
+    row.querySelector('.epplay').addEventListener('click', () => playEpisode(ep, state.show));
+    row.querySelector('.epdl').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      downloadEpisode(ep, state.show);
+    });
+    wrap.appendChild(row);
+  });
+}
+
+/* ---------------------------------------------------------------- *
+ * Subscriptions
+ * ---------------------------------------------------------------- */
+function isSubscribed(id) {
+  return state.subs.some((s) => s.id === id);
+}
+function toggleSub(podcast) {
+  if (isSubscribed(podcast.id)) {
+    state.subs = state.subs.filter((s) => s.id !== podcast.id);
+    toast('شيلته من اشتراكاتك');
+  } else {
+    state.subs = [podcast, ...state.subs].slice(0, 200);
+    toast('بقى في اشتراكاتك');
+  }
+  writeJson(K.subs, state.subs);
+  const btn = $('#subBtn');
+  if (btn) {
+    const on = isSubscribed(podcast.id);
+    btn.className = 'pill ' + (on ? 'ghost' : 'solid');
+    btn.textContent = on ? 'مشترك ✓' : 'اشترك';
+  }
+  if (state.view === 'library') renderLibrary();
+}
+
+/* ---------------------------------------------------------------- *
+ * Radio
+ * ---------------------------------------------------------------- */
+const COUNTRIES = [
+  ['EG', 'مصر'], ['SA', 'السعودية'], ['AE', 'الإمارات'], ['MA', 'المغرب'],
+  ['DZ', 'الجزائر'], ['TN', 'تونس'], ['JO', 'الأردن'], ['KW', 'الكويت'], ['US', 'أمريكا'],
+];
+
+function renderCountries() {
+  const wrap = $('#radioCountries');
+  wrap.innerHTML = '';
+  COUNTRIES.forEach(([code, name]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = name;
+    b.className = state.radioCountry === code ? 'on' : '';
+    b.dataset.code = code;
+    b.addEventListener('click', () => {
+      state.radioCountry = code;
+      state.radio = [];
+      renderCountries();
+      $('#radioTitle').textContent = 'محطات ' + name;
+      loadRadio();
+    });
+    wrap.appendChild(b);
+  });
+}
+
+async function loadRadio() {
+  const grid = $('#radioGrid');
+  const name = (COUNTRIES.find(([c]) => c === state.radioCountry) || [, 'مصر'])[1];
+  $('#radioTitle').textContent = 'محطات ' + name;
+  skeletons(grid, 4);
+  try {
+    const data = await api('/api/radio', { country: state.radioCountry, limit: 40 });
+    state.radio = data.items || [];
+    renderRadio(state.radio);
+  } catch {
+    grid.innerHTML = `<p class="empty">مش قادر أجيب المحطات دلوقتي.</p>`;
+  }
+}
+
+async function runRadioSearch(q) {
+  const grid = $('#radioGrid');
+  if (!q || q.length < 2) {
+    loadRadio();
+    return;
+  }
+  $('#radioTitle').textContent = `محطات «${q}»`;
+  skeletons(grid, 4);
+  try {
+    const data = await api('/api/radio', { q, limit: 40 });
+    const items = data.items || [];
+    $('#radioEmpty').hidden = items.length > 0;
+    renderRadio(items);
+  } catch {
+    grid.innerHTML = `<p class="empty">البحث وقع. جرّب تاني.</p>`;
+  }
+}
+
+function countryName(st) {
+  const hit = COUNTRIES.find(([c]) => c === (st.cc || '').toUpperCase());
+  return hit ? hit[1] : st.country || '';
+}
+
+function renderRadio(items) {
+  const grid = $('#radioGrid');
+  grid.innerHTML = '';
+  items.forEach((st) => {
+    const btn = document.createElement('button');
+    btn.className = 'rcard';
+    btn.type = 'button';
+    const art = safeHttp(st.art);
+    btn.innerHTML = `
+      <span class="logo-c">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="22" height="22"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 4"/></svg>
+        ${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : ''}
+      </span>
+      <span class="rmeta">
+        <span class="rn">${esc(st.title)}</span>
+        <span class="rt">${esc([...(st.tags || []), countryName(st)].filter(Boolean).join(' · '))}</span>
+      </span>
+      <span class="live">بث</span>`;
+    const im = btn.querySelector('img');
+    if (im) im.addEventListener('error', () => { im.remove(); });
+    btn.addEventListener('click', () => playStation(st));
+    grid.appendChild(btn);
+  });
+}
+
+/* ---------------------------------------------------------------- *
+ * Player
+ * ---------------------------------------------------------------- */
+function setPlayerMeta({ title, sub, art }) {
+  $('#pTitle').textContent = title || '—';
+  $('#pSub').textContent = sub || '';
+  const img = $('#pArt');
+  const src = safeHttp(art);
+  if (src) {
+    img.src = src;
+    img.style.display = 'block';
+    $('#pArtFallback').style.display = 'none';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    $('#pArtFallback').style.display = 'grid';
+  }
+  player.hidden = false;
+  document.body.classList.add('playing');
+}
+
+function mediaSessionFor(meta) {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: meta.title || 'PodForge',
+      artist: meta.sub || '',
+      album: 'PodForge',
+      artwork: safeHttp(meta.art) ? [{ src: safeHttp(meta.art), sizes: '512x512', type: 'image/jpeg' }] : [],
+    });
+    navigator.mediaSession.setActionHandler('play', () => audio.play());
+    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('seekbackward', () => skip(-15));
+    navigator.mediaSession.setActionHandler('seekforward', () => skip(30));
+    navigator.mediaSession.setActionHandler('seekto', (d) => {
+      if (Number.isFinite(d.seekTime)) audio.currentTime = d.seekTime;
+    });
+  } catch {
+    /* older browsers */
+  }
+}
+
+async function playEpisode(ep, podcast) {
+  const id = ep.id;
+  const dl = state.downloads[id];
+  let src = safeHttp(ep.audio);
+  if (dl && dl.blob) src = URL.createObjectURL(dl.blob);
+  if (!src) {
+    toast('الحلقة دي مفيهاش ملف صوت');
+    return;
+  }
+  state.current = {
+    kind: 'episode',
+    id,
+    title: ep.title,
+    sub: (podcast && podcast.title) || ep.podcastTitle || '',
+    art: (podcast && podcast.art) || ep.image || '',
+    episode: ep,
+    podcast: podcast || null,
+    live: false,
+  };
+  audio.src = src;
+  audio.playbackRate = state.speed;
+  const prog = state.progress[id];
+  if (prog && prog.t > 5) audio.currentTime = prog.t;
+  setPlayerMeta(state.current);
+  mediaSessionFor(state.current);
+  writeJson(K.last, {
+    kind: 'episode',
+    id,
+    title: ep.title,
+    sub: state.current.sub,
+    art: state.current.art,
+    episode: ep,
+    podcast: podcast || null,
+  });
+  try {
+    await audio.play();
+  } catch {
+    toast('دوس تشغيل تاني، المتصفح منع التشغيل التلقائي');
+  }
+  updatePlayer();
+}
+
+function playStation(st) {
+  let src = safeHttp(st.url);
+  if (!src) {
+    toast('المحطة دي مش شغالة');
+    return;
+  }
+  if (src.startsWith('http://')) src = `${WORKER}/api/audio?u=${encodeURIComponent(src)}`;
+  state.current = { kind: 'station', id: st.id, title: st.title, sub: [st.country, ...(st.tags || [])].join(' · '), art: st.art, station: st, live: true };
+  audio.src = src;
+  audio.playbackRate = 1;
+  setPlayerMeta(state.current);
+  mediaSessionFor(state.current);
+  writeJson(K.last, { kind: 'station', id: st.id, title: st.title, sub: state.current.sub, art: st.art, station: st });
+  audio.play().catch(() => toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية'));
+  updatePlayer();
+}
+
+function updatePlayer() {
+  const playing = !audio.paused && !audio.ended;
+  $('#pPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
+  $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
+  $('#pSpeed').textContent = `سرعة ${state.speed}×`;
+  const live = state.current && state.current.live;
+  $('#seek').disabled = !!live;
+  $('#pFwd').style.opacity = live ? '.35' : '1';
+  $('#pBack').style.opacity = live ? '.35' : '1';
+  $('#tDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
+  if (state.sleepUntil || state.sleepEndOfEp) {
+    const left = state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000));
+    $('#pSleep').hidden = false;
+    $('#pSleep').textContent = 'تايمر النوم: ' + left;
+  } else {
+    $('#pSleep').hidden = true;
+  }
+  $('#pDownload').textContent = state.current && state.downloads[state.current.id] ? 'محمّلة ✓' : 'تحميل';
+}
+
+function togglePlay() {
+  if (!state.current) return;
+  if (audio.paused) audio.play().catch(() => toast('مش قادر أشغّل الحلقة دي'));
+  else audio.pause();
+}
+
+function skip(sec) {
+  if (!state.current || state.current.live) return;
+  audio.currentTime = Math.max(0, Math.min((audio.duration || 0) - 0.5, audio.currentTime + sec));
+}
+
+audio.addEventListener('timeupdate', () => {
+  if (state.current && !state.current.live) {
+    const d = audio.duration || 0;
+    const t = audio.currentTime || 0;
+    if (d > 0) {
+      $('#seek').value = String(Math.round((t / d) * 1000));
+      $('#tCur').textContent = fmtTime(t);
+      if (Math.floor(t) % 5 === 0) {
+        state.progress[state.current.id] = { t, d, at: Date.now() };
+        writeJson(K.progress, state.progress);
+      }
+    }
+  }
+});
+audio.addEventListener('loadedmetadata', updatePlayer);
+audio.addEventListener('play', updatePlayer);
+audio.addEventListener('pause', () => {
+  updatePlayer();
+  if (state.current) {
+    state.progress[state.current.id] = { t: audio.currentTime || 0, d: audio.duration || 0, at: Date.now() };
+    writeJson(K.progress, state.progress);
+  }
+});
+audio.addEventListener('ended', () => {
+  if (state.current) delete state.progress[state.current.id];
+  writeJson(K.progress, state.progress);
+  if (state.sleepEndOfEp) stopSleep();
+  playNext();
+  updatePlayer();
+});
+audio.addEventListener('error', () => {
+  if (!state.current) return;
+  toast('الملف ده مش بيفتح. جرّب حلقة تانية أو المحطة.');
+});
+
+function playNext() {
+  if (!state.current || state.current.kind !== 'episode') return;
+  const list = state.episodes;
+  const i = list.findIndex((e) => e.id === state.current.id);
+  if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], state.show);
+}
+
+/* seek input */
+let seeking = false;
+$('#seek').addEventListener('input', () => { seeking = true; });
+$('#seek').addEventListener('change', () => {
+  if (!state.current || state.current.live) return;
+  const d = audio.duration || 0;
+  audio.currentTime = (Number($('#seek').value) / 1000) * d;
+  seeking = false;
+});
+$('#pPlay').addEventListener('click', togglePlay);
+$('#pBack').addEventListener('click', () => skip(-15));
+$('#pFwd').addEventListener('click', () => skip(30));
+$('#pClose').addEventListener('click', () => {
+  audio.pause();
+  audio.removeAttribute('src');
+  state.current = null;
+  player.hidden = true;
+  document.body.classList.remove('playing');
+});
+
+/* ---------------------------------------------------------------- *
+ * Sheets: speed, sleep timer
+ * ---------------------------------------------------------------- */
+function openSheet(title, rows) {
+  $('#sheetTitle').textContent = title;
+  const body = $('#sheetBody');
+  body.innerHTML = '';
+  rows.forEach(([label, on, fn]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opt' + (on ? ' on' : '');
+    b.innerHTML = `<span>${esc(label)}</span>${on ? '<span>✓</span>' : ''}`;
+    b.addEventListener('click', () => { closeSheet(); fn(); });
+    body.appendChild(b);
+  });
+  $('#sheetBackdrop').hidden = false;
+  $('#sheet').hidden = false;
+}
+function closeSheet() {
+  $('#sheetBackdrop').hidden = true;
+  $('#sheet').hidden = true;
+}
+$('#sheetBackdrop').addEventListener('click', closeSheet);
+
+$('#pSpeed').addEventListener('click', () => {
+  const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  openSheet('سرعة التشغيل', speeds.map((s) => [`${s}×`, s === state.speed, () => {
+    state.speed = s;
+    audio.playbackRate = s;
+    writeJson(K.speed, s);
+    updatePlayer();
+    toast(`السرعة ${s}×`);
+  }]));
+});
+
+const SLEEP_OPTIONS = [[5, '٥ دقايق'], [10, '١٠ دقايق'], [15, '١٥ دقيقة'], [30, '٣٠ دقيقة'], [45, '٤٥ دقيقة'], [60, 'ساعة']];
+
+$('#pTimer').addEventListener('click', () => {
+  const rows = SLEEP_OPTIONS.map(([min, label]) => [label, false, () => startSleep(min)]);
+  rows.push(['آخر الحلقة', false, () => {
+    state.sleepEndOfEp = true;
+    state.sleepUntil = 0;
+    updatePlayer();
+    toast('هقف في آخر الحلقة');
+  }]);
+  if (state.sleepUntil || state.sleepEndOfEp) {
+    rows.unshift(['إلغاء التايمر', true, () => { stopSleep(); toast('التايمر اتلغى'); }]);
+  }
+  openSheet('تايمر النوم', rows);
+});
+
+function startSleep(min) {
+  state.sleepUntil = Date.now() + min * 60000;
+  state.sleepEndOfEp = false;
+  updatePlayer();
+  toast(`هقف بعد ${min} دقيقة`);
+}
+function stopSleep() {
+  state.sleepUntil = 0;
+  state.sleepEndOfEp = false;
+  updatePlayer();
+}
+setInterval(() => {
+  if (state.sleepUntil && Date.now() >= state.sleepUntil) {
+    audio.pause();
+    stopSleep();
+    toast('التايمر خلص، وقفت التشغيل');
+  } else if (state.sleepUntil) {
+    updatePlayer();
+  }
+}, 1000);
+
+/* ---------------------------------------------------------------- *
+ * Downloads
+ * ---------------------------------------------------------------- */
+$('#pDownload').addEventListener('click', () => {
+  if (!state.current || state.current.kind !== 'episode') {
+    toast('التحميل للبودكاست بس');
+    return;
+  }
+  downloadEpisode(state.current.episode, state.current.podcast);
+});
+
+async function downloadEpisode(ep, podcast) {
+  if (!ep || !ep.id) return;
+  if (state.downloads[ep.id]) {
+    toast('الحلقة دي محمّلة عندك');
+    return;
+  }
+  toast('بدأت التحميل…');
+  const direct = safeHttp(ep.audio);
+  if (!direct) {
+    toast('الحلقة دي مفيهاش ملف صوت');
+    return;
+  }
+  try {
+    const { blob } = await fetchAudio(ep.audio, (pct) => {
+      if (pct >= 0) toast(`بينزّل… ${pct}%`);
+    });
+    const meta = {
+      id: ep.id,
+      title: ep.title,
+      podcast: (podcast && podcast.title) || '',
+      art: (podcast && podcast.art) || ep.image || '',
+      date: ep.date || null,
+      duration: ep.duration || 0,
+      size: blob.size,
+      audio: ep.audio,
+      episode: ep,
+    };
+    await idbPut(ep.id, { ...meta, blob });
+    state.downloads[ep.id] = meta;
+    toast('اتحمّلت، هتلاقيها في مكتبتي');
+    renderLibrary();
+    updatePlayer();
+    if (state.view === 'show') renderEpisodes();
+  } catch (err) {
+    toast('التحميل فشل. جرّب تاني.');
+  }
+}
+
+async function fetchAudio(url, onProgress) {
+  const tryFetch = async (target) => {
+    const res = await fetch(target, { mode: 'cors' });
+    if (!res.ok) throw new Error('http ' + res.status);
+    return res;
+  };
+  let res;
+  try {
+    res = await tryFetch(safeHttp(url));
+  } catch {
+    res = await tryFetch(`${WORKER}/api/audio?u=${encodeURIComponent(url)}`);
+  }
+  const total = Number(res.headers.get('Content-Length') || 0);
+  if (!res.body || !res.body.getReader) {
+    const blob = await res.blob();
+    return { blob };
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let got = 0;
+  let lastPct = -1;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    if (total) {
+      const pct = Math.round((got / total) * 100);
+      if (pct >= lastPct + 10) {
+        lastPct = pct;
+        onProgress(pct);
+      }
+    }
+  }
+  onProgress(100);
+  return { blob: new Blob(chunks, { type: res.headers.get('Content-Type') || 'audio/mpeg' }) };
+}
+
+/* ---------------------------------------------------------------- *
+ * Library
+ * ---------------------------------------------------------------- */
+function renderLibrary() {
+  const subsGrid = $('#libSubs');
+  const dlWrap = $('#libDownloads');
+  const seg = ($('#libSeg .seg.active') || {}).dataset ? $('#libSeg .seg.active').dataset.seg : 'subs';
+  const empty = $('#libEmpty');
+  if (seg === 'subs') {
+    subsGrid.hidden = false;
+    dlWrap.hidden = true;
+    renderPodcastGrid(state.subs, subsGrid);
+    empty.hidden = state.subs.length > 0;
+    empty.textContent = 'لسه مش مشترك في حاجة. دوّر على بودكاست ودوس اشترك.';
+  } else {
+    subsGrid.hidden = true;
+    dlWrap.hidden = false;
+    dlWrap.innerHTML = '';
+    const items = Object.values(state.downloads).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    empty.hidden = items.length > 0;
+    empty.textContent = 'مفيش حلقات محمّلة. حمّل حلقة من أي بودكاست وهتلاقيها هنا وتشتغل من غير نت.';
+    items.forEach((d) => {
+      const row = document.createElement('div');
+      row.className = 'dl';
+      const art = safeHttp(d.art);
+      row.innerHTML = `
+        <div class="dart">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>
+        <div class="dmeta"><div class="dt">${esc(d.title)}</div><div class="ds">${esc(d.podcast || '')}${d.size ? ' · ' + fmtBytes(d.size) : ''}</div></div>
+        <button class="del" type="button" aria-label="مسح التحميل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l1 12h8l1-12"/></svg>
+        </button>`;
+      row.querySelector('.dmeta').addEventListener('click', () => playEpisode(d.episode || { id: d.id, title: d.title, audio: d.audio }, { title: d.podcast, art: d.art }));
+      row.querySelector('.dart').addEventListener('click', () => playEpisode(d.episode || { id: d.id, title: d.title, audio: d.audio }, { title: d.podcast, art: d.art }));
+      row.querySelector('.del').addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await idbDel(d.id);
+        delete state.downloads[d.id];
+        renderLibrary();
+        toast('اتمسحت');
+      });
+      dlWrap.appendChild(row);
+    });
+  }
+}
+
+$$('#libSeg .seg').forEach((b) => {
+  b.addEventListener('click', () => {
+    $$('#libSeg .seg').forEach((x) => x.classList.toggle('active', x === b));
+    renderLibrary();
+  });
+});
+
+async function loadDownloads() {
+  try {
+    const all = await idbAll();
+    all.forEach((v) => {
+      if (v && v.id) state.downloads[v.id] = v;
+    });
+  } catch {
+    /* private mode */
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * Wiring
+ * ---------------------------------------------------------------- */
+$('#q').addEventListener('input', onSearch);
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    clearTimeout(searchTimer);
+    if (state.view === 'radio') runRadioSearch($('#q').value.trim());
+    else runSearch($('#q').value.trim());
+  }
+});
+$('#clearQ').addEventListener('click', () => {
+  $('#q').value = '';
+  $('#clearQ').hidden = true;
+  if (state.view === 'radio') loadRadio();
+  else runSearch('');
+});
+$('#topRefresh').addEventListener('click', () => loadTop(true));
+$('#showBack').addEventListener('click', () => go('discover', { keepScroll: false }));
+$('#epSort').addEventListener('click', () => {
+  state.epAsc = !state.epAsc;
+  $('#epSort').textContent = state.epAsc ? 'الأقدم أولًا' : 'الأحدث أولًا';
+  renderEpisodes();
+});
+$$('.tab').forEach((t) => t.addEventListener('click', () => go(t.dataset.view)));
+
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  $('#installBtn').hidden = false;
+});
+$('#installBtn').addEventListener('click', async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  try {
+    await installEvent.userChoice;
+  } catch {
+    /* ignore */
+  }
+  installEvent = null;
+  $('#installBtn').hidden = true;
+});
+
+window.addEventListener('online', () => toast('رجع النت'));
+window.addEventListener('offline', () => toast('النت قطع. التحميلات شغالة'));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+/* ---------------------------------------------------------------- *
+ * Catalog search (offline, instant)
+ * ---------------------------------------------------------------- */
+const CATALOG_URL = 'data/catalog.json';
+
+async function loadCatalog() {
+  try {
+    const res = await fetch(CATALOG_URL);
+    const data = await res.json();
+    state.catalog = (data.items || []).map(([id, title, art, feed, genre, cc]) => ({
+      id, title, art, feed, genre, cc, hay: normAr(`${title} ${genre || ''}`),
+    }));
+  } catch {
+    state.catalog = [];
+  }
+}
+
+function searchCatalog(q, limit = 40) {
+  const terms = normAr(q).split(' ').filter(Boolean);
+  if (!terms.length || !state.catalog.length) return [];
+  const hits = [];
+  for (const p of state.catalog) {
+    let score = 0;
+    let ok = true;
+    for (const t of terms) {
+      const at = p.hay.indexOf(t);
+      if (at < 0) {
+        ok = false;
+        break;
+      }
+      score += at === 0 ? 3 : 1;
+    }
+    if (ok) hits.push([score, p]);
+  }
+  hits.sort((a, b) => b[0] - a[0] || a[1].title.length - b[1].title.length);
+  return hits.slice(0, limit).map((h) => h[1]);
+}
+
+/* ---------------------------------------------------------------- *
+ * Boot
+ * ---------------------------------------------------------------- */
+(async function boot() {
+  renderChips();
+  renderCountries();
+  renderContinue();
+  await loadCatalog();
+  renderArabicRow();
+  loadTop();
+  await loadDownloads();
+  updatePlayer();
+  document.documentElement.dataset.ready = '1';
+})();
+
+/* Test hook: the end-to-end gate drives the app through these. */
+window.__podforge = { state, searchCatalog, downloadEpisode, playEpisode, openShow };

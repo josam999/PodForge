@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3f86">
+<meta name="description" content="PodForge — بحث واحد في كل البودكاست ومحطات الراديو، مشغّل واحد بسرعة وتايمر نوم، اشتراكاتك في ليستة، وتحميل للسمع أوفلاين.">
+<title>PodForge — بودكاست وراديو في مكان واحد</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PodForge">
+<meta name="podforge-build" content="2026-12-13T18:36:14Z">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 12a8 8 0 0 1 16 0"/><path d="M7.5 12a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+        <path d="M12 13.6V20"/><path d="M8.5 20h7"/>
+      </svg>
+    </span>
+    <span class="brand-name">PodForge</span>
+  </div>
+  <button class="install" id="installBtn" hidden>تثبيت التطبيق</button>
+</header>
+
+<div class="searchwrap">
+  <div class="searchbar">
+    <svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+    <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث عن بودكاست أو محطة راديو…" aria-label="بحث">
+    <button class="clear" id="clearQ" aria-label="مسح البحث" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+</div>
+
+<main id="main">
+
+  <section class="view active" id="view-discover">
+    <div id="continueWrap" class="sect" hidden>
+      <h2 class="sect-title">استمرار الاستماع</h2>
+      <div id="continueCard"></div>
+    </div>
+
+    <div class="sect" id="chipsWrap">
+      <h2 class="sect-title">جرّب بحث سريع</h2>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="sect" id="topWrap">
+      <div class="sect-head">
+        <h2 class="sect-title">الأكثر استماعًا في مصر</h2>
+        <button class="link" id="topRefresh">تحديث</button>
+      </div>
+      <div class="grid" id="topGrid"></div>
+    </div>
+
+    <div class="sect" id="arWrap" hidden>
+      <h2 class="sect-title">بودكاست عربي</h2>
+      <div class="grid" id="arGrid"></div>
+    </div>
+
+    <div class="sect" id="resultsWrap" hidden>
+      <h2 class="sect-title" id="resultsTitle">النتايج</h2>
+      <div class="grid" id="resultsGrid"></div>
+      <p class="empty" id="resultsEmpty" hidden>مفيش نتايج بالاسم ده. جرّب كلمة تانية.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-show">
+    <button class="back" id="showBack">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+      <span>رجوع</span>
+    </button>
+    <div id="showHero" class="show-hero"></div>
+    <div class="sect-head">
+      <h2 class="sect-title">الحلقات</h2>
+      <button class="link" id="epSort">الأحدث أولًا</button>
+    </div>
+    <div id="epList" class="eplist"></div>
+  </section>
+
+  <section class="view" id="view-radio">
+    <div class="sect">
+      <h2 class="sect-title">محطات حسب البلد</h2>
+      <div class="chips" id="radioCountries"></div>
+    </div>
+    <div class="sect">
+      <div class="sect-head">
+        <h2 class="sect-title" id="radioTitle">محطات مصر</h2>
+      </div>
+      <div class="grid radio-grid" id="radioGrid"></div>
+      <p class="empty" id="radioEmpty" hidden>مفيش محطات بالاسم ده.</p>
+    </div>
+  </section>
+
+  <section class="view" id="view-library">
+    <div class="segmented" id="libSeg">
+      <button class="seg active" data-seg="subs">اشتراكاتي</button>
+      <button class="seg" data-seg="downloads">التحميلات</button>
+    </div>
+    <div id="libSubs" class="grid"></div>
+    <div id="libDownloads" hidden></div>
+    <p class="empty" id="libEmpty" hidden>لسه فاضي. اشترك في بودكاست أو حمّل حلقة وهتلاقيها هنا.</p>
+  </section>
+
+</main>
+
+<div class="player" id="player" hidden>
+  <div class="seekrow">
+    <span class="time" id="tCur">0:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل">
+    <span class="time" id="tDur">--:--</span>
+  </div>
+  <div class="prow">
+    <div class="part" id="pArtWrap">
+      <img id="pArt" alt="" loading="lazy">
+      <div class="part-fallback" id="pArtFallback">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
+      </div>
+    </div>
+    <div class="pmeta">
+      <div class="ptitle" id="pTitle">—</div>
+      <div class="psub" id="pSub"></div>
+    </div>
+    <div class="pcontrols">
+      <button class="pbtn" id="pBack" aria-label="رجوع ١٥ ثانية">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 5 4 12l7 7"/><path d="M20 5v14"/></svg>
+        <span>15</span>
+      </button>
+      <button class="pbtn play" id="pPlay" aria-label="تشغيل">
+        <svg id="pPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+      <button class="pbtn" id="pFwd" aria-label="تقديم ٣٠ ثانية">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13 5l7 7-7 7"/><path d="M4 5v14"/></svg>
+        <span>30</span>
+      </button>
+    </div>
+  </div>
+  <div class="pchips">
+    <button class="chipbtn" id="pSpeed">سرعة ١×</button>
+    <button class="chipbtn" id="pTimer">تايمر نوم</button>
+    <button class="chipbtn" id="pDownload">تحميل</button>
+    <span class="pspacer"></span>
+    <button class="chipbtn ghost" id="pClose" aria-label="إغلاق المشغل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="psleep" id="pSleep" hidden></div>
+</div>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-view="discover">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+    <span>بحث</span>
+  </button>
+  <button class="tab" data-view="radio">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 4"/><circle cx="8.5" cy="14" r="1.6"/><path d="M14 12.5h4M14 16h4"/></svg>
+    <span>راديو</span>
+  </button>
+  <button class="tab" data-view="library">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h4v16H5zM13 4h4v16h-4z"/><path d="M19 6v12"/></svg>
+    <span>مكتبتي</span>
+  </button>
+</nav>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-grab"></div>
+  <h3 id="sheetTitle"></h3>
+  <div id="sheetBody"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<audio id="audio" preload="none" playsinline></audio>
+
+<script src="js/app.js"></script>
+</body>
+</html>

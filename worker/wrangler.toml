@@ -1,0 +1,10 @@
+name = "podforge-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# One small edge cache in front of the open podcast and radio sources.
+# No secrets: iTunes search, Apple charts and Radio Browser are all public.
+
+[placement]
+mode = "smart"

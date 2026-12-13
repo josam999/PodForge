@@ -1,0 +1,19 @@
+{
+  "name": "PodForge — بودكاست وراديو",
+  "short_name": "PodForge",
+  "description": "بحث واحد في كل البودكاست ومحطات الراديو، مشغّل واحد بسرعة وتايمر نوم، اشتراكاتك في ليستة، وتحميل للسمع أوفلاين.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7fc",
+  "theme_color": "#0f3f86",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
