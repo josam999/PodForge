@@ -1,6 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
+window.__podforgeBuild = '2026-12-13T21:12:12Z';
 'use strict';
 
 const WORKER = 'https://podforge-api.josami0001.workers.dev';
@@ -1197,9 +1198,21 @@ $('#installBtn').addEventListener('click', async () => {
 window.addEventListener('online', () => toast('رجع النت'));
 window.addEventListener('offline', () => toast('النت قطع. التحميلات شغالة'));
 
+/* The service worker is versioned per build and fetches the app network-first,
+   so a new release lands by itself. When the new worker takes control we reload
+   once, which is what actually moves a phone off the build it cached. */
 if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js')
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   });
 }
 
@@ -1523,9 +1536,33 @@ function renderAccount(emailOverride) {
   }
 }
 
+/* A real button that flips the input between password and text, keeping the
+   value and the caret where he left them. */
+function eyeBtn(id) {
+  return `<button type="button" class="pw-eye" id="${id}" aria-label="إظهار كلمة السر" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+  </button>`;
+}
+
+function wireEye(btnId, inputId) {
+  const btn = document.getElementById(btnId);
+  const input = document.getElementById(inputId);
+  if (!btn || !input) return;
+  btn.addEventListener('click', () => {
+    const show = input.type === 'password';
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر');
+    input.focus();
+    try { input.setSelectionRange(start, end); } catch { /* type swap can drop the caret */ }
+  });
+}
+
 function authSheet(step, ctx = {}) {
   const body = $('#sheetBody');
-  $('#sheetTitle').textContent = step === 'signup' ? 'حساب جديد' : step === 'login' ? 'دخول' : 'أكد الإيميل';
+  $('#sheetTitle').textContent = step === 'signup' ? 'حساب جديد' : 'دخول';
   const render = (html) => {
     body.innerHTML = html;
     $('#sheetBackdrop').hidden = false;
@@ -1535,11 +1572,16 @@ function authSheet(step, ctx = {}) {
   if (step === 'signup' || step === 'login') {
     render(`
       <label class="field"><span>الإيميل</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" value="${esc(ctx.email || '')}" placeholder="name@example.com"></label>
-      <label class="field"><span>كلمة السر ${step === 'signup' ? '(٨ حروف على الأقل)' : ''}</span><input id="authPass" type="password" autocomplete="${step === 'signup' ? 'new-password' : 'current-password'}" placeholder="••••••••"></label>
+      <label class="field"><span>كلمة السر ${step === 'signup' ? '(٨ حروف على الأقل)' : ''}</span>
+        <span class="pw"><input id="authPass" type="password" autocomplete="${step === 'signup' ? 'new-password' : 'current-password'}" placeholder="••••••••">${eyeBtn('authEye')}</span></label>
+      ${step === 'signup' ? `<label class="field"><span>تأكيد كلمة السر</span>
+        <span class="pw"><input id="authPass2" type="password" autocomplete="new-password" placeholder="••••••••">${eyeBtn('authEye2')}</span></label>` : ''}
       <button class="primary" id="authGo">${step === 'signup' ? 'اعمل الحساب' : 'دخول'}</button>
       <p class="err" id="authErr" hidden></p>
       <p class="hint">${step === 'signup' ? 'الليستة اللي على الجهاز هتتضاف لحسابك مش العكس. كلمة السر هي اللي بتحمي الحساب، فخليها قوية.' : 'لو نسيت كلمة السر، اعمل حساب جديد بنفس الإيميل مش هينفع — قولي وأنا أظبطها.'}</p>
       <p class="hint"><button class="link" id="authSwap">${step === 'signup' ? 'عندي حساب بالفعل' : 'مفيش حساب؟ اعمل واحد'}</button></p>`);
+    wireEye('authEye', 'authPass');
+    if (step === 'signup') wireEye('authEye2', 'authPass2');
     $('#authSwap').addEventListener('click', () => authSheet(step === 'signup' ? 'login' : 'signup', { email: $('#authEmail').value }));
     $('#authGo').addEventListener('click', async () => {
       const email = $('#authEmail').value.trim();
@@ -1547,6 +1589,14 @@ function authSheet(step, ctx = {}) {
       const err = $('#authErr');
       const btn = $('#authGo');
       err.hidden = true;
+      if (step === 'signup') {
+        const again = ($('#authPass2') || {}).value || '';
+        if (password !== again) {
+          err.textContent = 'كلمتين السر مش زي بعض. اتأكد إنك كتبت نفس الكلمة في الخانتين.';
+          err.hidden = false;
+          return;
+        }
+      }
       btn.disabled = true;
       try {
         if (step === 'signup') {
@@ -1572,7 +1622,6 @@ function authSheet(step, ctx = {}) {
         err.textContent = e.code === 'exists' ? 'الإيميل ده عليه حساب بالفعل، جرّب دخول.'
           : e.code === 'password' ? 'كلمة السر غلط.'
           : e.code === 'nouser' ? 'مفيش حساب بالإيميل ده.'
-          : e.code === 'unverified' ? 'الحساب مش متأكد. اعمل حساب تاني بنفس الإيميل عشان يبعت كود جديد.'
           : e.code === 'mail' ? 'إرسال الإيميلات مش متظبط على السيرفر دلوقتي.'
           : 'حصلت مشكلة. جرّب تاني.';
         err.hidden = false;
@@ -1582,41 +1631,6 @@ function authSheet(step, ctx = {}) {
     return;
   }
 
-  // code step
-  render(`
-    <label class="field"><span>الكود اللي وصلك على ${esc(ctx.email || '')}</span><input id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
-    <button class="primary" id="authVerify">تأكيد</button>
-    <p class="err" id="authErr" hidden></p>
-    <p class="hint"><button class="link" id="authResend">ابعت الكود تاني</button></p>`);
-  $('#authResend').addEventListener('click', async () => {
-    try {
-      await authCall('/api/auth/code', { body: { email: ctx.email } });
-      toast('بعتت كود جديد');
-    } catch (e) {
-      toast(e.code === 'slow' ? 'استنى شوية قبل ما تطلب كود تاني' : 'مش قادر أبعت دلوقتي');
-    }
-  });
-  $('#authVerify').addEventListener('click', async () => {
-    const code = $('#authCode').value.trim();
-    const err = $('#authErr');
-    err.hidden = true;
-    try {
-      const out = await authCall('/api/auth/verify', { body: { email: ctx.email, code } });
-      setSession(out.token, out.email);
-      const added = mergeSubs(out.subs);
-      await pushSubs(true);
-      closeSheet();
-      renderLibrary();
-      renderAccount(out.email);
-      toast(added ? `اتأكد، و${added} بودكاست من حسابك رجعوا` : 'اتأكد، وحسابك جاهز');
-    } catch (e) {
-      err.textContent = e.code === 'code' ? 'الكود غلط.'
-        : e.code === 'expired' ? 'الكود انتهى، اطلب واحد جديد.'
-        : e.code === 'toomany' ? 'محاولات كتير، اطلب كود جديد.'
-        : 'حصلت مشكلة، جرّب تاني.';
-      err.hidden = false;
-    }
-  });
 }
 
 /* ================================================================ *

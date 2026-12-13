@@ -358,6 +358,13 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .field input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:14px;
   font-family:inherit;color:var(--ink);background:#fff}
 .field input:focus{outline:2px solid var(--blue100);border-color:var(--blue400)}
+.pw{position:relative;display:block}
+.pw input{padding-inline-end:46px}
+.pw-eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;
+  display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--ink3);
+  cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pw-eye:active{background:var(--blue50)}
+.pw-eye svg{width:19px;height:19px}
 .sheet .primary{width:100%;margin-top:4px;padding:12px 0;border-radius:13px;background:var(--blue600);color:#fff;
   font-weight:800;font-size:14px;box-shadow:0 10px 22px rgba(20,87,192,.28)}
 .sheet .primary:disabled{opacity:.55;box-shadow:none}

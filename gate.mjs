@@ -467,9 +467,47 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     hint: (document.querySelector('#sheetBody .hint') || {}).textContent || '',
   }));
   check('signup asks for an email and a password only, no code', !signupForm.codeField && !/كود/.test(signupForm.button + signupForm.hint), JSON.stringify(signupForm));
+  const sheetBits = await page.evaluate(() => {
+    const pass = document.getElementById('authPass');
+    const eyeB = document.getElementById('authEye');
+    const before = pass.type;
+    eyeB.click();
+    const shown = pass.type;
+    const labelShown = eyeB.getAttribute('aria-label');
+    const pressedShown = eyeB.getAttribute('aria-pressed');
+    eyeB.click();
+    const hiddenAgain = pass.type;
+    return {
+      confirm: !!document.getElementById('authPass2'),
+      before, shown, hiddenAgain,
+      labelShown, pressedShown,
+      tag: eyeB.tagName,
+      eye2: !!document.getElementById('authEye2'),
+    };
+  });
+  check('signup has a confirm-password field', sheetBits.confirm && sheetBits.eye2, JSON.stringify(sheetBits));
+  check('the eye reveals and hides the password both ways',
+    sheetBits.before === 'password' && sheetBits.shown === 'text' && sheetBits.hiddenAgain === 'password'
+      && sheetBits.tag === 'BUTTON' && sheetBits.pressedShown === 'true' && /إخفاء/.test(sheetBits.labelShown),
+    JSON.stringify(sheetBits));
+
+  const mismatch = await page.evaluate((e) => {
+    document.getElementById('authEmail').value = e;
+    document.getElementById('authPass').value = 'podforge-gate-123';
+    document.getElementById('authPass2').value = 'podforge-gate-999';
+    document.getElementById('authGo').click();
+    const err = document.getElementById('authErr');
+    return { err: err.hidden ? '' : err.textContent.trim(), token: !!localStorage.getItem('podforge.token'), sheetOpen: !document.getElementById('sheet').hidden };
+  }, email);
+  await sleep(600);
+  const stillOut = await page.evaluate(() => !!localStorage.getItem('podforge.token'));
+  check('a mismatched pair blocks the submit with an Arabic message and no account',
+    /مش زي بعض/.test(mismatch.err) && !mismatch.token && !stillOut && mismatch.sheetOpen, JSON.stringify(mismatch));
+
   await page.evaluate((e) => {
     document.getElementById('authEmail').value = e;
     document.getElementById('authPass').value = 'podforge-gate-123';
+    document.getElementById('authPass2').value = 'podforge-gate-123';
     document.getElementById('authGo').click();
   }, email);
   await page.waitForFunction("!!localStorage.getItem('podforge.token')", { timeout: 25000 });
@@ -506,6 +544,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(300);
   await page.evaluate(() => document.getElementById('accLogin').click());
   await sleep(300);
+  const loginBits = await page.evaluate(() => ({ confirm: !!document.getElementById('authPass2'), eye: !!document.getElementById('authEye') }));
+  check('sign-in has no confirm field, but still has the eye', !loginBits.confirm && loginBits.eye, JSON.stringify(loginBits));
   await page.evaluate((e) => {
     document.getElementById('authEmail').value = e;
     document.getElementById('authPass').value = 'podforge-gate-123';

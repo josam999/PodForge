@@ -1,6 +1,11 @@
-/* PodForge service worker — keeps the app itself available offline and
-   serves downloaded art fast. Audio for offline listening lives in IndexedDB. */
-const CACHE = 'podforge-v1';
+/* PodForge service worker.
+   The cache name carries the build stamp, so every release starts from an empty
+   cache and the old ones are deleted on activate. The app shell is fetched
+   network-first (the cache is only the offline fallback), which is what stops a
+   returning phone from running last week's app.js. Images and audio stay
+   cache-first because they never change once published. */
+const BUILD = '2026-12-13T21:12:12Z';
+const CACHE = 'podforge-' + BUILD;
 const SHELL = [
   './',
   './index.html',
@@ -30,51 +35,51 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function networkFirst(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(req, { cache: 'no-store' });
+    if (res && res.ok) cache.put(req, res.clone());
+    return res;
+  } catch (err) {
+    const hit = await cache.match(req);
+    if (hit) return hit;
+    if (req.mode === 'navigate') {
+      const shell = await cache.match('./index.html');
+      if (shell) return shell;
+    }
+    throw err;
+  }
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(req);
+  const net = fetch(req)
+    .then((res) => {
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    })
+    .catch(() => hit);
+  return hit || net;
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Never cache the API or audio streams.
-  if (url.pathname.startsWith('/api/') || /\.(mp3|m4a|aac|ogg|opus|mp4)$/i.test(url.pathname)) return;
+  // Never intercept the API, audio streams, or anything off-origin.
+  if (url.pathname.startsWith('/api/')) return;
+  if (/\.(mp3|m4a|aac|ogg|opus|mp4)$/i.test(url.pathname)) return;
+  if (url.origin !== location.origin) return;
 
-  // Cover art: serve from cache, refresh in the background.
+  // Cover art: cached, refreshed in the background.
   if (req.destination === 'image') {
-    event.respondWith(
-      caches.open(CACHE).then(async (cache) => {
-        const hit = await cache.match(req);
-        const net = fetch(req)
-          .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() => hit);
-        return hit || net;
-      })
-    );
+    event.respondWith(cacheFirst(req));
     return;
   }
 
-  // App shell: cache first, network as a fallback update.
-  event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) {
-        fetch(req)
-          .then((res) => {
-            if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
-          })
-          .catch(() => {});
-        return hit;
-      }
-      return fetch(req)
-        .then((res) => {
-          if (res && res.ok && url.origin === location.origin) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
-  );
+  // Navigations, js, css, the catalog and the manifest: network first.
+  event.respondWith(networkFirst(req));
 });
