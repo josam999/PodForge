@@ -834,6 +834,7 @@ function playStation(st) {
 
 function updatePlayer() {
   const playing = !audio.paused && !audio.ended;
+  syncDisc(playing);
   $('#pPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
   $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
   $('#pSpeed').textContent = `سرعة ${state.speed}×`;
@@ -1288,6 +1289,36 @@ function closeFullPlayer() {
   setTimeout(() => { if (!fullPlayer.classList.contains('open')) fullPlayer.hidden = true; }, 210);
 }
 
+/* The disc turns on the compositor: one Web Animation on transform only, linear,
+   so a speed change or a pause never restarts it and nothing repaints per frame.
+   One revolution takes 4s at 1x and scales with the playback rate. */
+const DISC_TURN_MS = 4000;
+let discAnim = null;
+function discAnimation() {
+  if (discAnim) return discAnim;
+  const disc = $('#disc');
+  if (!disc || typeof disc.animate !== 'function') return null;
+  discAnim = disc.animate(
+    [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+    { duration: DISC_TURN_MS, iterations: Infinity, easing: 'linear' }
+  );
+  discAnim.playbackRate = state.speed || 1;
+  discAnim.pause();
+  return discAnim;
+}
+
+function syncDisc(playing) {
+  const disc = $('#disc');
+  if (!disc) return;
+  disc.classList.toggle('spinning', !!playing);
+  const anim = discAnimation();
+  if (!anim) return;
+  const rate = state.speed || 1;
+  if (anim.playbackRate !== rate) anim.playbackRate = rate;
+  if (playing && anim.playState !== 'running') anim.play();
+  else if (!playing && anim.playState === 'running') anim.pause();
+}
+
 function syncFullPlayer() {
   if (!state.current || fullPlayer.hidden) return;
   const c = state.current;
@@ -1304,7 +1335,7 @@ function syncFullPlayer() {
     holder.innerHTML = '';
   }
   const playing = !audio.paused && !audio.ended;
-  $('#disc').classList.toggle('spinning', playing);
+  syncDisc(playing);
   $('#fpPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="fpPlayIcon"');
   const live = !!c.live;
   $('#fpSeek').disabled = live;
@@ -1505,9 +1536,9 @@ function authSheet(step, ctx = {}) {
     render(`
       <label class="field"><span>الإيميل</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" value="${esc(ctx.email || '')}" placeholder="name@example.com"></label>
       <label class="field"><span>كلمة السر ${step === 'signup' ? '(٨ حروف على الأقل)' : ''}</span><input id="authPass" type="password" autocomplete="${step === 'signup' ? 'new-password' : 'current-password'}" placeholder="••••••••"></label>
-      <button class="primary" id="authGo">${step === 'signup' ? 'اعمل الحساب وابعتلي كود' : 'دخول'}</button>
+      <button class="primary" id="authGo">${step === 'signup' ? 'اعمل الحساب' : 'دخول'}</button>
       <p class="err" id="authErr" hidden></p>
-      <p class="hint">${step === 'signup' ? 'هيبعتلك كود ٦ أرقام على الإيميل ده. الليستة اللي على الجهاز هتتضاف لحسابك مش العكس.' : 'لو نسيت كلمة السر، اعمل حساب جديد بنفس الإيميل مش هينفع — قولي وأنا أظبطها.'}</p>
+      <p class="hint">${step === 'signup' ? 'الليستة اللي على الجهاز هتتضاف لحسابك مش العكس. كلمة السر هي اللي بتحمي الحساب، فخليها قوية.' : 'لو نسيت كلمة السر، اعمل حساب جديد بنفس الإيميل مش هينفع — قولي وأنا أظبطها.'}</p>
       <p class="hint"><button class="link" id="authSwap">${step === 'signup' ? 'عندي حساب بالفعل' : 'مفيش حساب؟ اعمل واحد'}</button></p>`);
     $('#authSwap').addEventListener('click', () => authSheet(step === 'signup' ? 'login' : 'signup', { email: $('#authEmail').value }));
     $('#authGo').addEventListener('click', async () => {
@@ -1519,8 +1550,14 @@ function authSheet(step, ctx = {}) {
       btn.disabled = true;
       try {
         if (step === 'signup') {
-          await authCall('/api/auth/signup', { body: { email, password } });
-          authSheet('code', { email, password });
+          const out = await authCall('/api/auth/signup', { body: { email, password } });
+          setSession(out.token, out.email);
+          const added = mergeSubs(out.subs || []);
+          await pushSubs(true);
+          closeSheet();
+          renderLibrary();
+          renderAccount(out.email);
+          toast(added ? `عملت الحساب، و${added} بودكاست اترفعوا عليه` : 'عملت الحساب وليستتك بقت عليه');
         } else {
           const out = await authCall('/api/auth/login', { body: { email, password } });
           setSession(out.token, out.email);

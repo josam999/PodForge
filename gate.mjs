@@ -398,6 +398,49 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('the player screen opens from the mini bar', fp.open && !fp.hidden && fp.title.length > 2, JSON.stringify(fp));
   check('the disc spins while audio plays', fp.discSpinning);
+
+  const discAngle = () => page.evaluate(() => {
+    const m = getComputedStyle(document.getElementById('disc')).transform;
+    if (!m || m === 'none') return 0;
+    const nums2 = m.replace(/^matrix\(|\)$/g, '').split(',').map(Number);
+    return (Math.atan2(nums2[1], nums2[0]) * 180) / Math.PI;
+  });
+  const ang = (a, b) => Math.abs((((b - a + 540) % 360) + 360) % 360 - 180);
+  async function discRate(ms = 700) {
+    const s0 = await discAngle();
+    const t0 = Date.now();
+    await sleep(ms);
+    const s1 = await discAngle();
+    return ang(s0, s1) / ((Date.now() - t0) / 1000);
+  }
+  async function setRate(rate) {
+    await page.evaluate((r) => {
+      const a = document.querySelector('audio');
+      if (window.__podforge && window.__podforge.state) window.__podforge.state.speed = r;
+      a.playbackRate = r;
+      a.dispatchEvent(new Event('ratechange'));
+      a.dispatchEvent(new Event('play'));
+    }, rate);
+    await sleep(350);
+  }
+  await setRate(1);
+  const rate1x = await discRate();
+  check('the disc turns once every 4 seconds at 1x', rate1x > 70 && rate1x < 110, `${rate1x.toFixed(0)} deg/s`);
+  await setRate(2);
+  const rate2x = await discRate();
+  check('the disc turns faster with the playback rate', rate2x > rate1x * 1.6 && rate2x < rate1x * 2.4, `${rate1x.toFixed(0)} -> ${rate2x.toFixed(0)} deg/s at 2x`);
+  await setRate(1);
+  await page.click('#fpPlay');
+  await sleep(200);
+  const held1 = await discAngle();
+  await sleep(900);
+  const held2 = await discAngle();
+  await page.click('#fpPlay');
+  await sleep(250);
+  const afterResume = await discAngle();
+  check('pause freezes the angle and resume carries on from it',
+    ang(held1, held2) < 1 && ang(held2, afterResume) > 3 && ang(held2, afterResume) < 90,
+    `while paused it moved ${ang(held1, held2).toFixed(1)} deg, then ${ang(held2, afterResume).toFixed(1)} deg after resume`);
   if (fp.open) await page.screenshot({ path: `/downloads/podforge-fullplayer-${VW}.png` });
   if (fp.open) {
     await page.click('#fpClose');
@@ -417,29 +460,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => document.querySelector('.tab[data-view="library"]').click());
   await sleep(300);
   await page.evaluate(() => document.getElementById('accSignup').click());
-  await sleep(300);
+  await sleep(350);
+  const signupForm = await page.evaluate(() => ({
+    codeField: !!document.getElementById('authCode'),
+    button: (document.getElementById('authGo') || {}).textContent || '',
+    hint: (document.querySelector('#sheetBody .hint') || {}).textContent || '',
+  }));
+  check('signup asks for an email and a password only, no code', !signupForm.codeField && !/كود/.test(signupForm.button + signupForm.hint), JSON.stringify(signupForm));
   await page.evaluate((e) => {
     document.getElementById('authEmail').value = e;
     document.getElementById('authPass').value = 'podforge-gate-123';
     document.getElementById('authGo').click();
   }, email);
-  await page.waitForFunction("!document.getElementById('authCode') ? false : true", { timeout: 15000 }).catch(() => {});
-  await sleep(800);
-  check('signup asks for the code from the mail', !!lastCode, lastCode ? 'code received' : 'no code in the response');
-  if (lastCode) {
-    await page.evaluate((c) => {
-      document.getElementById('authCode').value = c;
-      document.getElementById('authVerify').click();
-    }, lastCode);
-    await sleep(2500);
-  }
+  await page.waitForFunction("!!localStorage.getItem('podforge.token')", { timeout: 25000 });
+  await sleep(1200);
   const signedIn = await page.evaluate(() => ({
     token: !!localStorage.getItem('podforge.token'),
     email: document.getElementById('accTitle').textContent.trim(),
     subs: JSON.parse(localStorage.getItem('podforge.subs') || '[]').length,
     sheetClosed: document.getElementById('sheet').hidden,
+    codeField: !!document.getElementById('authCode'),
   }));
-  check('the code signs him in', signedIn.token && signedIn.sheetClosed, JSON.stringify(signedIn));
+  check('a fresh email signs up and lands signed in, no mail involved', signedIn.token && signedIn.sheetClosed && !signedIn.codeField, JSON.stringify(signedIn));
   check('the account card shows the address', /@podforge\.test/.test(signedIn.email), signedIn.email);
   check('the local list is still there after signing in', signedIn.subs >= 1, `${signedIn.subs} subs`);
   const token = await page.evaluate(() => localStorage.getItem('podforge.token'));

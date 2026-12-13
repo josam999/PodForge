@@ -508,16 +508,13 @@ async function authRoute(request, env, url) {
     }
     const salt = randHex(16);
     const pass = await hashPassword(password, salt);
-    await env.PODFORGE.put(`user:${mail}`, JSON.stringify({ email: mail, name: mail.split('@')[0], salt, pass, verified: false, at: Date.now() }));
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
-    const sent = await sendCode(env, mail, code);
-    const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
-    if (!sent.sent && !gate) {
-      // No mail provider configured: say so instead of pretending a code went out.
-      return json({ error: 'mail', reason: sent.reason || 'no provider' }, 0, 503);
-    }
-    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate ? { gateCode: code } : {}) }, 0, 200);
+    const user = { email: mail, name: mail.split('@')[0], salt, pass, verified: true, at: Date.now() };
+    await env.PODFORGE.put(`user:${mail}`, JSON.stringify(user));
+    const token = await sessionFor(env, mail, mail);
+    // Signing up does not wait on a mail provider. /api/auth/code and
+    // /api/auth/verify stay wired for the day one exists, so it becomes a
+    // config change rather than a rewrite.
+    return json({ token, email: mail, name: user.name, subs: [] });
   }
 
   if (path === '/api/auth/code' && request.method === 'POST') {
