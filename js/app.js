@@ -154,6 +154,7 @@ const state = {
   sleepUntil: 0,
   sleepEndOfEp: false,
   loading: false,
+  lastFiller: [],
 };
 
 const audio = $('#audio');
@@ -211,11 +212,87 @@ function podcastCard(p) {
   btn.innerHTML = `
     <div class="art">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : artFallback()}</div>
     <div class="ct">${esc(p.title)}</div>
-    <div class="ca">${esc(p.author || p.genre || '')}</div>`;
+    <div class="ca">${esc(p.author || genreAr(p.genre) || '')}</div>`;
   btn.addEventListener('click', () => openShow(p));
   const im = btn.querySelector('img');
   if (im) im.addEventListener('error', () => { im.remove(); });
   return btn;
+}
+
+/* The storefront a show was found in says nothing about its language, so the
+   title's script is what counts. */
+const isArabicShow = (p) => /[\u0600-\u06FF]/.test(p.title || '');
+
+const GENRE_AR = {
+  Education: 'تعليم', Comedy: 'كوميدي', News: 'أخبار', 'Society & Culture': 'مجتمع وثقافة',
+  'Health & Fitness': 'صحة ورياضة', Business: 'أعمال', Technology: 'تكنولوجيا', Sports: 'رياضة',
+  History: 'تاريخ', 'True Crime': 'جرايم', Arts: 'فنون', 'Kids & Family': 'أطفال وأسرة',
+  'Religion & Spirituality': 'دين وروحانيات', 'TV & Film': 'تلفزيون وسينما', Music: 'موسيقى',
+  Fiction: 'قصص', Government: 'حكومة', Leisure: 'ترفيه', Science: 'علوم', News: 'أخبار',
+  'Personal Journals': 'يوميات', 'After Shows': 'ما بعد الحلقة', Entrepreneurship: 'ريادة أعمال',
+};
+const genreAr = (g) => GENRE_AR[g] || g || '';
+
+function countryNameOf(p) {
+  const hit = COUNTRIES.find(([c]) => c === (p.cc || '').toLowerCase());
+  return hit ? hit[1] : '';
+}
+
+/* One or two hits get a full-width row: cover, title, a one-line description,
+   and a subscribe button you can hit with a thumb. */
+function podcastRow(p, withSub = true) {
+  const art = safeHttp(p.art);
+  const row = document.createElement('button');
+  row.className = 'row-card';
+  row.type = 'button';
+  const meta = [genreAr(p.genre), countryNameOf(p)].filter(Boolean).join(' · ');
+  const subscribed = isSubscribed(p.id);
+  row.innerHTML = `
+    <span class="rc-art">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : artFallback()}</span>
+    <span class="rc-meta">
+      <span class="rc-title">${esc(p.title)}</span>
+      <span class="rc-desc">${esc(p.description || meta)}</span>
+    </span>
+    ${withSub ? `<span class="rc-sub ${subscribed ? 'on' : ''}">${subscribed ? 'مشترك ✓' : 'اشترك'}</span>` : ''}`;
+  const im = row.querySelector('img');
+  if (im) im.addEventListener('error', () => { im.remove(); });
+  row.addEventListener('click', () => openShow(p));
+  if (withSub) {
+    const sub = row.querySelector('.rc-sub');
+    sub.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleSub(p);
+      const on = isSubscribed(p.id);
+      sub.classList.toggle('on', on);
+      sub.textContent = on ? 'مشترك ✓' : 'اشترك';
+    });
+  }
+  return row;
+}
+
+function renderPodcastList(list, target, asRows) {
+  target.className = asRows ? 'rows' : 'grid';
+  target.innerHTML = '';
+  list.forEach((p) => target.appendChild(asRows ? podcastRow(p) : podcastCard(p)));
+}
+
+/* A row's one-line description comes from the feed, for the few hits that show
+   as rows. Filler rows keep genre + country. */
+async function fillRowDescriptions(list, target) {
+  for (const p of list.slice(0, 2)) {
+    if (!p.feed || p.description) continue;
+    try {
+      const data = await api('/api/feed', { u: p.feed });
+      const text = (data.description || '').trim();
+      if (!text) continue;
+      p.description = text.length > 120 ? text.slice(0, 118) + '…' : text;
+      const row = Array.from(target.children).find((el) => el.querySelector('.rc-title') && el.querySelector('.rc-title').textContent === p.title);
+      const desc = row && row.querySelector('.rc-desc');
+      if (desc) desc.textContent = p.description;
+    } catch {
+      /* keep genre + country */
+    }
+  }
 }
 
 function renderPodcastGrid(list, target) {
@@ -394,27 +471,33 @@ async function runSearch(q) {
 }
 
 /* A page with one card in the corner reads as unfinished, so a short result
-   list gets a real second row under it instead of empty space. */
+   list becomes full-width rows and gets a real second row under it. */
 function finishSearch(q, shown, local) {
   const grid = $('#resultsGrid');
   const total = shown.length;
+  const asRows = total > 0 && total <= 2;
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
   $('#resultsEmpty').hidden = total > 0;
   $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+  renderPodcastList(shown, grid, asRows);
+  if (asRows) fillRowDescriptions(shown, grid);
 
   const wrap = $('#resultsMoreWrap');
-  if (total >= 4) {
+  const seed = local[0] || shown[0] || null;
+  const arabicQuery = /[\u0600-\u06FF]/.test(q) || (seed ? isArabicShow(seed) : false);
+  const taken = new Set(shown.map((p) => p.feed || p.id));
+  const pick = (fn) => state.catalog.filter((p) => !taken.has(p.feed || p.id) && fn(p));
+
+  let more = [];
+  if (seed && seed.genre) more = pick((p) => p.genre === seed.genre && (!arabicQuery || isArabicShow(p)));
+  if (more.length < 6 && arabicQuery) more = more.concat(pick(isArabicShow));
+  if (more.length < 6) more = more.concat(pick((p) => p.genre === (seed && seed.genre)));
+  if (!more.length) {
     wrap.hidden = true;
+    state.lastFiller = [];
     return;
   }
-  const seed = local[0] || shown[0] || null;
-  const taken = new Set(shown.map((p) => p.feed || p.id));
-  let more = state.catalog.filter((p) => !taken.has(p.feed || p.id) && seed && p.genre === seed.genre);
-  if (more.length < 6) {
-    more = more.concat(state.catalog.filter((p) => !taken.has(p.feed || p.id) && ARABIC_COUNTRIES.includes(p.cc)));
-  }
-  // Arabic shows first: an Arabic query should not fill up with English ones.
-  more.sort((a, b) => (ARABIC_COUNTRIES.includes(a.cc) ? 0 : 1) - (ARABIC_COUNTRIES.includes(b.cc) ? 0 : 1));
+  more.sort((a, b) => (isArabicShow(a) ? 0 : 1) - (isArabicShow(b) ? 0 : 1));
   const seen = new Set();
   more = more.filter((p) => {
     const k = p.feed || p.id;
@@ -422,13 +505,12 @@ function finishSearch(q, shown, local) {
     seen.add(k);
     return true;
   }).slice(0, 12);
-  if (!more.length) {
-    wrap.hidden = true;
-    return;
-  }
+  state.lastFiller = more;
   wrap.hidden = false;
-  $('#resultsMoreTitle').textContent = seed && seed.genre ? `بودكاست تاني في «${seed.genre}»` : 'بودكاست تاني ممكن يعجبك';
-  renderPodcastGrid(more, $('#resultsMoreGrid'));
+  $('#resultsMoreTitle').textContent = arabicQuery
+    ? (seed && seed.genre ? `بودكاست عربي تاني في «${genreAr(seed.genre)}»` : 'بودكاست عربي تاني ممكن يعجبك')
+    : (seed && seed.genre ? `بودكاست تاني في «${genreAr(seed.genre)}»` : 'بودكاست تاني ممكن يعجبك');
+  renderPodcastList(more, $('#resultsMoreGrid'), asRows);
   if (!grid.children.length) grid.innerHTML = '';
 }
 

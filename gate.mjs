@@ -126,28 +126,45 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     q.value = 'الدحيح';
     q.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await sleep(1200);
+  await sleep(2600);
   const search = await page.evaluate(() => ({
-    results: document.querySelectorAll('#resultsGrid .card').length,
-    first: (document.querySelector('#resultsGrid .card .ct') || {}).textContent || '',
+    results: document.querySelectorAll('#resultsGrid .card, #resultsGrid .row-card').length,
+    first: (document.querySelector('#resultsGrid .card .ct, #resultsGrid .rc-title') || {}).textContent || '',
     title: document.getElementById('resultsTitle').textContent,
   }));
   check('search returns results from the catalog', search.results >= 1, `${search.results} results, first "${search.first}"`);
   check('search hit is the right show', /الدحيح/.test(search.first), search.first);
   const filler = await page.evaluate(() => ({
-    more: document.querySelectorAll('#resultsMoreGrid .card').length,
+    more: document.querySelectorAll('#resultsMoreGrid .card, #resultsMoreGrid .row-card').length,
     hidden: document.getElementById('resultsMoreWrap').hidden,
     title: document.getElementById('resultsTitle').textContent,
     title2: document.getElementById('resultsMoreTitle').textContent,
   }));
   check('a short result list fills the page', filler.more >= 4 && !filler.hidden, JSON.stringify(filler));
   check('the result count is shown', /·\s*\d/.test(filler.title), filler.title);
+
+  const rows = await page.evaluate(() => {
+    const row = document.querySelector('#resultsGrid .row-card');
+    const gridEl = document.getElementById('resultsGrid');
+    const fillerItems = (window.__podforge.state.lastFiller || []).map((p) => ({ t: p.title, cc: p.cc }));
+    return {
+      rows: document.querySelectorAll('#resultsGrid .row-card').length,
+      rowWidth: row ? Math.round(row.getBoundingClientRect().width) : 0,
+      contentWidth: Math.round(gridEl.getBoundingClientRect().width),
+      hasSub: !!(row && row.querySelector('.rc-sub')),
+      fillerItems,
+      fillerNonArabic: fillerItems.filter((p) => !/[\u0600-\u06FF]/.test(p.t)).length,
+    };
+  });
+  check('a one-result search renders a full-width row', rows.rows === 1 && rows.rowWidth >= rows.contentWidth * 0.9, JSON.stringify({ rows: rows.rows, w: rows.rowWidth, c: rows.contentWidth }));
+  check('the row carries a subscribe button', rows.hasSub);
+  check('Arabic query filler stays Arabic', rows.fillerItems.length > 0 && rows.fillerNonArabic === 0, JSON.stringify({ n: rows.fillerItems.length, foreign: rows.fillerNonArabic }));
   await page.screenshot({ path: `/downloads/podforge-search-one-${VW}.png` });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '/downloads/podforge-search.png' });
 
   /* ---- open the show, read episodes over the live worker ---- */
-  await page.click('#resultsGrid .card');
+  await page.click('#resultsGrid .card, #resultsGrid .row-card');
   await page.waitForFunction(
     "document.querySelectorAll('#epList .ep .epplay:not(.sk)').length > 0 || document.querySelector('#epList .empty')",
     { timeout: 30000 }
