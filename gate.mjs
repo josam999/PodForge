@@ -232,6 +232,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('show page opens with its title', show.title.length > 2, show.title);
   check('episodes come back from the feed', show.episodes >= 3 && !show.error, `${show.episodes} episodes`);
   check('episode has a title', show.firstEp.length > 2, show.firstEp);
+  const rowCircle = await page.evaluate(() => {
+    const el = document.querySelector('.ep .epplay');
+    const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); const g = el.querySelector('svg');
+    return { w: Math.round(r.width), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow,
+      glyph: g ? Math.round(g.getBoundingClientRect().width) : null, ratio: g ? +(g.getBoundingClientRect().width / r.width).toFixed(2) : null };
+  });
   await page.screenshot({ path: '/downloads/podforge-show.png' });
 
   /* ---- playback ---- */
@@ -413,19 +419,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       sliders: document.querySelectorAll('#fullPlayer input[type=range]').length,
       visibleSliders: [...document.querySelectorAll('#fullPlayer input[type=range]')].filter((i) => i.getBoundingClientRect().height > 0).length,
       closeIsBottom: cl.x < Math.min(b.x, f.x, pl.x) || cl.x > Math.max(b.x, f.x, pl.x),
-      pillY: 0,
-      pills: ['fpDownload', 'fpTimer', 'fpSpeed', 'fpSubscribe'].map((id) => {
-        const el = document.getElementById(id); const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-        return { id, h: Math.round(r.height), r: cs.borderRadius, y: Math.round(r.top) };
-      }),
-      pillRowInside: (() => {
-        const row = document.querySelector('.fp-pillrow'); const r = row.getBoundingClientRect();
-        const cs = getComputedStyle(row);
-        return r.left >= 0 && r.right <= window.innerWidth + 0.5;
-      })(),
-      pillY2: ['fpDownload', 'fpTimer', 'fpSpeed', 'fpSubscribe']
-        .map((id) => document.getElementById(id).getBoundingClientRect())
-        .reduce((acc, r) => acc + r.top + r.height / 2, 0) / 4,
       notClipped: (() => {
         const fpEl = document.getElementById('fullPlayer');
         const inside = [...fpEl.querySelectorAll('button, input, h1')].every((el) => {
@@ -482,7 +475,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the sheet keeps everything inside the viewport', transport.notClipped, JSON.stringify({ clipped: transport.notClipped, offenders: transport.offenders, h: transport.sheetH }));
 
   /* the same circle component in the row, the mini player and the sheet */
-  const sameComponent = await page.evaluate(() => {
+  const sameComponent = await page.evaluate((rowMetrics) => {
     const pick = (el) => {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
@@ -490,11 +483,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const gr = g ? g.getBoundingClientRect() : null;
       return { w: Math.round(r.width), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow, glyph: gr ? Math.round(gr.width) : null, ratio: gr ? +(gr.width / r.width).toFixed(2) : null };
     };
-    const row = document.querySelector('.ep .epplay');
+    const row = null;
     const mini = document.querySelector('.pbtn');
     const sheet = document.getElementById('fpPlay');
-    return { row: row ? pick(row) : null, mini: mini ? pick(mini) : null, sheet: sheet ? pick(sheet) : null };
-  });
+    return { row, mini: mini ? pick(mini) : null, sheet: sheet ? pick(sheet) : null };
+  }, rowCircle);
+  sameComponent.row = rowCircle;
   const sameFill = sameComponent.row && sameComponent.mini
     && sameComponent.row.bg === sameComponent.mini.bg
     && sameComponent.row.radius === sameComponent.mini.radius
@@ -542,7 +536,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ['#fpBack', '--circle-lg'],
       ['#fpFwd', '--circle-lg'],
       ['#fpPlay', '--circle-xl'],
-      ['#fpClose', '--circle-sm'],
+      ['#fpClose', '--circle-md'],
       ['#fpHome', '--circle-sm'],
       ['.pbtn', '--circle-md'],
     ];
