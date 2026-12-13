@@ -679,22 +679,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the worker registers with updateViaCache none', buildFiles.updateViaCache, JSON.stringify(buildFiles));
   check('the install pass fetches the shell with cache reload', buildFiles.installReload && buildFiles.swVersioned, JSON.stringify(buildFiles));
 
-  const reloadOnce = await page.evaluate(async () => {
+  const realBuild = await fetch('https://podforge-api.josami0001.workers.dev/api/version', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.build).catch(() => '');
+  await page.evaluate((rb) => {
     sessionStorage.removeItem('podforge.reloadFor');
     sessionStorage.removeItem('podforge.reloads');
+    if (rb) window.__podforgeBuild = rb;
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
       ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
       : real(u, o));
     window.__pfCheckBuild();
-    await new Promise((r) => setTimeout(r, 1200));
+  }, realBuild).catch(() => { /* the reload tears the context down, which is the point */ });
+  await sleep(2500);
+  await page.waitForFunction("document.documentElement.dataset.ready === '1'", { timeout: 20000 }).catch(() => {});
+  await page.evaluate((rb) => {
+    if (rb) window.__podforgeBuild = rb;
+    const real = window.fetch;
+    window.fetch = (u, o) => (String(u).includes('/api/version')
+      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      : real(u, o));
     window.__pfCheckBuild();
-    await new Promise((r) => setTimeout(r, 800));
-    const reloads = Number(sessionStorage.getItem('podforge.reloads') || 0);
-    window.fetch = real;
-    let guard = {};
-    try { guard = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}'); } catch { guard = {}; }
-    return { reloads, guard: guard.build, tries: guard.tries };
+  }, realBuild).catch(() => {});
+  await sleep(1200);
+  const reloadOnce = await page.evaluate(() => {
+    let rec = {};
+    try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}'); } catch { rec = {}; }
+    return { reloads: Number(sessionStorage.getItem('podforge.reloads') || 0), guard: rec.build, tries: rec.tries };
   });
   check('a newer build id reloads exactly once and then waits', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
 

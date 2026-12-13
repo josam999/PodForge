@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T22:33:48Z';
+window.__podforgeBuild = '2026-12-13T22:41:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -13,7 +13,7 @@ async function checkBuild() {
     if (!res.ok) return;
     const data = await res.json();
     const here = window.__podforgeBuild;
-    if (!data || !data.build || !here || data.build === here) return;
+    if (!data || !data.build || !here || here === 'dev' || data.build === here) return;
     // The Worker knows the build the moment it is pushed, but the CDN can take a
     // minute to serve it. So one reload per build per 45s, at most three tries:
     // a phone that comes back too early simply tries again on the next visit.
