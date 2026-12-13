@@ -523,23 +523,23 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
    Each control below only declares which token it uses; the geometry, the fill
    and the glyph sizing all come from the shared rules, so the sheet, the cards
    and the header cannot drift apart. */
-.circ,.fp-btn,.fp-close,.fp-home,.ep .epplay,.ep .epdl,.dl .del,.pbtn,.clear,.fp-vol-step{
+.circ,.fp-btn,.fp-act,.fp-close,.fp-home,.ep .epplay,.ep .epdl,.dl .del,.pbtn,.clear,.fp-vol-step{
   width:var(--circle-size);height:var(--circle-size);border-radius:50%;display:grid;place-items:center;
   flex:0 0 auto;position:relative;padding:0;border:var(--circle-border);
   background:var(--circle-bg,var(--circle-fill));color:var(--circle-ink);
   -webkit-backdrop-filter:none;backdrop-filter:none}
-.circ svg,.fp-btn svg,.fp-close svg,.fp-home svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.pbtn svg,.clear svg,.fp-vol-step svg{
+.circ svg,.fp-btn svg,.fp-act svg,.fp-close svg,.fp-home svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.pbtn svg,.clear svg,.fp-vol-step svg{
   width:calc(var(--circle-size) * var(--circle-glyph-ratio));height:calc(var(--circle-size) * var(--circle-glyph-ratio))}
-.circ .fp-num,.circ .circ-txt,.fp-btn .fp-num{font-size:calc(var(--circle-size) * var(--circle-text-ratio));font-weight:800;line-height:1;color:inherit}
+.circ .fp-num,.circ .circ-txt,.fp-btn .fp-num,.fp-act .fp-num{font-size:calc(var(--circle-size) * var(--circle-text-ratio));font-weight:800;line-height:1;color:inherit}
 
 /* sizes */
 .fp-btn{--circle-size:var(--circle-lg)}
-.fp-btn.play{--circle-size:var(--circle-xl);--circle-bg:linear-gradient(150deg,var(--blue500),var(--blue700))}
+.fp-btn.play{--circle-size:var(--circle-xl);--circle-bg:var(--circle-fill)}
 .fp-close{--circle-size:var(--circle-sm);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
-.ep .epplay{--circle-size:var(--circle-md)}
+.ep .epplay{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
 .ep .epdl{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:var(--ink3)}
 .dl .del{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:#c0392b}
-.pbtn{--circle-size:var(--circle-md);--circle-bg:transparent;--circle-ink:var(--blue800)}
+.pbtn{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
 .clear{--circle-size:var(--circle-xs);--circle-bg:transparent;--circle-ink:var(--ink3)}
 .fp-vol-step{--circle-size:var(--circle-sm);--circle-bg:#fff;--circle-ink:var(--blue700);--circle-border:1px solid var(--line)}
 
@@ -558,3 +558,40 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+
+/* ---------------- the player sheet: glass, vinyl, one circle system ---------------- */
+.fullplayer{
+  background:rgba(247,250,255,.72);
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+  backdrop-filter:blur(20px) saturate(150%);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))){
+  .fullplayer{background:#f6f9ff}
+}
+.fp-top{display:grid;grid-template-columns:var(--circle-sm) 1fr var(--circle-sm);align-items:center;gap:8px;
+  padding-top:calc(2px + env(safe-area-inset-top,0px))}
+.fp-home{grid-column:1;grid-row:1;--circle-size:var(--circle-sm);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
+.fp-grip{width:42px;height:4px;border-radius:99px;background:var(--blue100);justify-self:center;grid-column:2}
+.fp-from{grid-column:2;grid-row:2;text-align:center;font-size:11.5px;font-weight:700;color:var(--ink3)}
+.fp-top-gap{grid-column:3;grid-row:1}
+.fp-now{display:flex;align-items:center;gap:12px;padding:6px 2px 2px}
+.vinyl{width:var(--circle-lg);height:var(--circle-lg);border-radius:50%;position:relative;flex:0 0 auto;
+  background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
+  box-shadow:0 10px 22px rgba(8,32,63,.24), inset 0 0 0 4px rgba(255,255,255,.06);
+  will-change:transform;transform:translateZ(0);backdrop-filter:none;-webkit-backdrop-filter:none}
+.vinyl-art{position:absolute;inset:26%;border-radius:50%;overflow:hidden;background:var(--blue50);
+  box-shadow:0 0 0 3px rgba(255,255,255,.10)}
+.vinyl-art img{width:100%;height:100%;object-fit:cover}
+.vinyl-hole{position:absolute;inset:46%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.fp-titles{min-width:0}
+.fp-titles h1{font-size:14px;line-height:1.35;margin:0;color:var(--blue900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-titles div{font-size:11.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-stage{flex:1;display:grid;place-items:center;min-height:0;padding:6px 0}
+.fp-transport{display:flex;align-items:center;justify-content:center;gap:22px}
+.fp-actions{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:nowrap;
+  padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+.fp-act{--circle-size:var(--circle-md);--circle-bg:rgba(255,255,255,.78);--circle-ink:var(--blue700);
+  border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(12,40,90,.10)}
+.fp-act.on{--circle-bg:var(--circle-fill);--circle-ink:#fff}
+@media (max-width:380px){ .fp-actions{gap:9px} }
+

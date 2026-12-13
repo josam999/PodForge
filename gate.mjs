@@ -471,15 +471,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => { document.getElementById('sheetBackdrop').click(); });
   await sleep(400);
 
-  check('the close button is round and on the same line as the pills',
-    transport.close.w === transport.close.h && Math.abs((transport.close.y + transport.close.h / 2) - transport.pillY2) <= 4,
-    JSON.stringify({ close: transport.close, pillCentre: transport.pillY2 }));
-  check('the three pills share one height and radius',
-    transport.pills.length === 4 && new Set(transport.pills.map((p) => p.h)).size === 1
-      && new Set(transport.pills.map((p) => p.r)).size === 1 && transport.pills.every((p) => p.h === 36),
-    JSON.stringify(transport.pills));
-  check('the pill row is centred and nothing is clipped',
-    transport.pillRowInside && transport.notClipped, JSON.stringify({ inside: transport.pillRowInside, clipped: transport.notClipped, offenders: transport.offenders, h: transport.sheetH }));
+  const actions = await page.evaluate(() => {
+    const ids = ['fpTimer', 'fpSpeed', 'fpDownload', 'fpSubscribe', 'fpClose'];
+    const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    const boxes = els.map((el) => { const r = el.getBoundingClientRect(); return { id: el.id, w: Math.round(r.width), h: Math.round(r.height), bg: getComputedStyle(el).backgroundColor }; });
+    const row = document.querySelector('.fp-actions').getBoundingClientRect();
+    return { boxes, sizes: [...new Set(boxes.map((b) => b.w))], inside: row.left >= -0.5 && row.right <= window.innerWidth + 0.5, labels: els.every((el) => !!el.getAttribute('aria-label')) };
+  });
+  check('every feature is a circle of one size in one row', actions.boxes.length === 5 && actions.sizes.length === 1 && actions.inside && actions.labels, JSON.stringify(actions));
+  check('the sheet keeps everything inside the viewport', transport.notClipped, JSON.stringify({ clipped: transport.notClipped, offenders: transport.offenders, h: transport.sheetH }));
+
+  /* the same circle component in the row, the mini player and the sheet */
+  const sameComponent = await page.evaluate(() => {
+    const pick = (el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const g = el.querySelector('svg');
+      const gr = g ? g.getBoundingClientRect() : null;
+      return { w: Math.round(r.width), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow, glyph: gr ? Math.round(gr.width) : null, ratio: gr ? +(gr.width / r.width).toFixed(2) : null };
+    };
+    const row = document.querySelector('.ep .epplay');
+    const mini = document.querySelector('.pbtn');
+    const sheet = document.getElementById('fpPlay');
+    return { row: row ? pick(row) : null, mini: mini ? pick(mini) : null, sheet: sheet ? pick(sheet) : null };
+  });
+  const sameFill = sameComponent.row && sameComponent.mini
+    && sameComponent.row.bg === sameComponent.mini.bg
+    && sameComponent.row.radius === sameComponent.mini.radius
+    && sameComponent.row.shadow === sameComponent.mini.shadow;
+  const sameGlyph = sameComponent.row && sameComponent.mini
+    && Math.abs((sameComponent.row.ratio || 0) - (sameComponent.mini.ratio || 0)) < 0.03;
+  check('the row and the mini player are the same circle component', sameFill && sameGlyph, JSON.stringify(sameComponent));
   check('the volume row is hidden on a phone and only one slider shows',
     transport.volHidden && transport.volDisplay === 'none' && transport.visibleSliders === 1,
     JSON.stringify({ hidden: transport.volHidden, display: transport.volDisplay, sliders: transport.sliders, visible: transport.visibleSliders }));
