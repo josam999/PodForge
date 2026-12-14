@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T07:44:26Z';
+window.__podforgeBuild = '2026-12-14T08:38:19Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -987,10 +987,18 @@ audio.addEventListener('error', () => {
 });
 
 function playNext() {
-  if (!state.current || state.current.kind !== 'episode') return;
-  const list = state.episodes;
+  if (!state.current || state.current.kind !== 'episode') { toast('دي محطة مباشرة، مفيش حلقة بعدها'); return; }
+  const list = state.episodes || [];
   const i = list.findIndex((e) => e.id === state.current.id);
   if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], state.show);
+  else toast('دي آخر حلقة في البودكاست');
+}
+function playPrev() {
+  if (!state.current || state.current.kind !== 'episode') { toast('دي محطة مباشرة، مفيش حلقة قبلها'); return; }
+  const list = state.episodes || [];
+  const i = list.findIndex((e) => e.id === state.current.id);
+  if (i > 0) playEpisode(list[i - 1], state.show);
+  else toast('دي أول حلقة في البودكاست');
 }
 
 /* seek input */
@@ -1386,8 +1394,7 @@ function openFullPlayer() {
   if (fx && fx.state === 'suspended') fx.resume();
   if (!localStorage.getItem('podforge.dragHint')) {
     localStorage.setItem('podforge.dragHint', '1');
-    document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.add('nudge'));
-    setTimeout(() => document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('nudge')), 2000);
+
   }
   requestAnimationFrame(() => { fullPlayer.classList.add('open'); fpDim.classList.add('on'); });
 }
@@ -1551,13 +1558,6 @@ function applyDiscFrame() {
     dg.lastLabel = t;
     $('#fpCur').textContent = fmtTime(dg.target);
   }
-  const step = dx - dg.lastDx;
-  if (Math.abs(step) > 0.5) {
-    const fwd = document.querySelector('.fp-arrow-fwd');
-    const back = document.querySelector('.fp-arrow-back');
-    if (fwd) fwd.classList.toggle('lit', step < 0);
-    if (back) back.classList.toggle('lit', step > 0);
-  }
   const dt = Math.max(8, t - dg.lastT);
   const speed = Math.abs(dx - dg.lastDx) / dt;
   dg.lastT = t;
@@ -1580,7 +1580,6 @@ fpDiscWrap.addEventListener('pointerdown', (ev) => {
   };
   state.scrubbing = true;
   fpDiscWrap.classList.add('held');
-  document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('lit'));
   fxArm();
   dg.timer = setTimeout(() => {
     if (!dg || dg.moved || dg.live) return;
@@ -1617,7 +1616,6 @@ const endDisc = (ev) => {
   try { fpDiscWrap.releasePointerCapture(g.id); } catch (_) {}
   fpDiscWrap.classList.remove('pressed');
   fpDiscWrap.classList.remove('held');
-  document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('lit'));
   if (g.held) {
     fxSpinUp();
     if (g.pausedByHold) { audio.play().catch(() => {}); syncDisc(true); paintPlayState(true); }
@@ -1751,6 +1749,8 @@ $('#fpClose').addEventListener('click', closeFullPlayer);
 /* The drawer's top-right circle is the close, the same X as the feature row. */
 $('#fpHome').addEventListener('click', closeFullPlayer);
 $('#fpPlay').addEventListener('click', togglePlay);
+$('#fpNext').addEventListener('click', playNext);
+$('#fpPrev').addEventListener('click', playPrev);
 $('#fpSeek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;
@@ -1819,6 +1819,8 @@ document.querySelectorAll('#pMini button, #pMini input').forEach((el) => {
   el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 });
 $('#pPlay').addEventListener('click', togglePlay);
+$('#pNext').addEventListener('click', playNext);
+$('#pPrev').addEventListener('click', playPrev);
 $('#pClose').addEventListener('click', closeMiniPlayer);
 $('#pSubscribe').addEventListener('click', () => {
   const p = state.current && state.current.podcast;

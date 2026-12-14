@@ -620,7 +620,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .player .ptitle{font-size:13px;font-weight:800;color:var(--blue900);line-height:1.25;white-space:normal;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .player .psub{font-size:10.5px;color:var(--ink3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pdisc{width:56px;height:56px;border-radius:50%;flex:0 0 auto;position:relative;
+.pdisc-box{position:relative;flex:0 0 auto;width:56px;height:56px}
+.pdisc{width:100%;height:100%;border-radius:50%;flex:0 0 auto;position:relative;
   background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
   box-shadow:0 8px 18px rgba(8,32,63,.24);will-change:transform}
 .pdisc img{position:absolute;inset:17%;width:66%;height:66%;border-radius:50%;object-fit:cover;display:block}
@@ -701,16 +702,21 @@ body.drawer-open .top,body.drawer-open .searchwrap{
   box-shadow:none!important;
 }
 
-/* the two chevrons that say the disc can be dragged: an affordance, not a button.
-   left points the way forward, right points back, the same way the RTL seek runs */
+/* the cue that the disc can be spun: an engraved arc that runs around it.
+   No fill, no button, just a groove in the glass. */
 .fp-disc-wrap{position:relative}
-.fp-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;
-  pointer-events:none;color:var(--blue700);opacity:0;transition:opacity .25s ease;z-index:1}
-.fp-arrow svg{width:26px;height:26px}
-.fp-arrow-back{inset-inline-start:2px}
-.fp-arrow-fwd{inset-inline-end:2px}
-.fullplayer.open .fp-arrow{opacity:.26}
-.fullplayer.open .fp-arrow.lit{opacity:.62}
-.fp-disc-wrap.held .fp-arrow{opacity:.1}
-.fullplayer.open .fp-arrow.nudge{opacity:.5}
-.ptransport{justify-content:center}
+.fp-arc,.p-arc{position:absolute;pointer-events:none;color:var(--blue700);opacity:.24;
+  transition:opacity .25s ease;filter:drop-shadow(0 1px 0 rgba(255,255,255,.9))}
+.fp-arc{top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1/1;
+  height:min(calc(100% + 26px), calc(min(56vw,240px) + 26px))}
+.p-arc{top:50%;left:50%;transform:translate(-50%,-50%);height:calc(100% + 12px);aspect-ratio:1/1}
+.fullplayer.open .fp-arc{opacity:.34}
+.fp-disc-wrap.held .fp-arc{opacity:.16}
+
+/* the engraved skip arrows that flank the play button */
+.fp-engrave{--circle-size:var(--circle-lg);--circle-bg:transparent;--circle-ink:var(--blue700);
+  border:1px solid rgba(20,87,192,.10)!important;
+  box-shadow:inset 0 1px 2px rgba(12,40,90,.16), inset 0 -1px 0 rgba(255,255,255,.95)}
+.fp-engrave svg{opacity:.85}
+.ptransport{justify-content:center;gap:18px}
+.fp-transport{justify-content:center;gap:20px}

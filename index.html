@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-14T07:44:26Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-14T07:44:26Z">
+<meta name="podforge-build" content="2026-12-14T08:38:19Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-14T08:38:19Z">
 </head>
 <body>
 
@@ -180,12 +180,15 @@
 <div class="player" id="player" hidden>
   <div class="pmini" id="pMini">
     <div class="phead">
-      <div class="pdisc" id="pDisc">
-        <img id="pArt" alt="" loading="lazy">
-        <div class="pdisc-fallback" id="pArtFallback">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
+      <div class="pdisc-box">
+        <svg class="p-arc" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="96 205" transform="rotate(-125 50 50)"/></svg>
+        <div class="pdisc" id="pDisc">
+          <img id="pArt" alt="" loading="lazy">
+          <div class="pdisc-fallback" id="pArtFallback">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <div class="pdisc-hole"></div>
         </div>
-        <div class="pdisc-hole"></div>
       </div>
       <div class="pmeta">
         <div class="ptitle" id="pTitle">—</div>
@@ -199,8 +202,14 @@
     </div>
 
     <div class="ptransport">
+      <button class="circ fp-engrave" id="pPrev" aria-label="اللي قبله">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>
+      </button>
       <button class="circ fp-btn play" id="pPlay" aria-label="تشغيل">
         <svg id="pPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+      <button class="circ fp-engrave" id="pNext" aria-label="اللي بعده">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H6"/><path d="M11 6l-6 6 6 6"/></svg>
       </button>
     </div>
 
@@ -272,18 +281,14 @@
   </div>
 
   <div class="fp-disc-wrap" id="fpDiscWrap">
-    <span class="fp-arrow fp-arrow-back" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
-    </span>
+    <svg class="fp-arc" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="96 205" transform="rotate(-125 50 50)"/></svg>
     <div class="fp-disc-turn" id="discTurn">
       <div class="vinyl" id="disc">
         <div class="vinyl-art" id="discArt"></div>
         <div class="vinyl-hole"></div>
       </div>
     </div>
-    <span class="fp-arrow fp-arrow-fwd" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
-    </span>
+    </div>
   </div>
 
   <div class="fp-titles">
@@ -297,8 +302,14 @@
   </div>
 
   <div class="fp-transport">
+    <button class="circ fp-engrave" id="fpPrev" aria-label="اللي قبله">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>
+    </button>
     <button class="circ fp-btn play" id="fpPlay" aria-label="تشغيل">
       <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+    </button>
+    <button class="circ fp-engrave" id="fpNext" aria-label="اللي بعده">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H6"/><path d="M11 6l-6 6 6 6"/></svg>
     </button>
   </div>
 
@@ -356,6 +367,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-14T07:44:26Z"></script>
+<script src="js/app.js?v=2026-12-14T08:38:19Z"></script>
 </body>
 </html>
