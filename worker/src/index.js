@@ -14,7 +14,7 @@
  *   GET /api/audio?u=..                      audio proxy (Range passthrough)
  */
 
-const VERSION = 'podforge-2';
+const VERSION = 'podforge-3';
 const UA = 'PodForge/1.0 (+https://josam999.github.io/PodForge/)';
 const RB = 'https://de1.api.radio-browser.info';
 
@@ -309,22 +309,155 @@ function safeUrl(raw) {
  * Routes
  * ------------------------------------------------------------------ */
 
-async function searchPodcasts(url, req, ctx) {
+/* ---- search that survives a provider outage ----------------------------
+   Apple's search API throttles datacenter addresses without warning. Its
+   chart lists are a different host and stay up, so when search fails the
+   query is matched against the charts instead of returning nothing. */
+const AR_MAP = /[\u064B-\u0652\u0670\u0640]/g;
+function normAr(v) {
+  return String(v || '')
+    .toLowerCase()
+    .replace(AR_MAP, '')
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\u0624/g, '\u0648')
+    .replace(/\u0626/g, '\u064A')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/* one edit apart, for the typos people actually make */
+function near(a, b) {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < la && j < lb) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (la > lb) i += 1;
+    else if (lb > la) j += 1;
+    else { i += 1; j += 1; }
+  }
+  return true;
+}
+
+function scoreTitle(title, terms) {
+  const words = normAr(title).split(' ').filter(Boolean);
+  let matched = 0;
+  let score = 0;
+  for (const t of terms) {
+    let best = 0;
+    for (const w of words) {
+      if (w === t) { best = 4; break; }
+      if (w.startsWith(t)) best = Math.max(best, 3);
+      else if (w.includes(t)) best = Math.max(best, 2);
+      else if (t.length >= 4 && near(w, t)) best = Math.max(best, 1);
+    }
+    if (best) { matched += 1; score += best; }
+  }
+  return { matched, score };
+}
+
+const CHART_MEMO = new Map();
+async function chartCorpus(cc) {
+  const now = Date.now();
+  const hit = CHART_MEMO.get(cc);
+  if (hit && now - hit.at < 2160000) return hit.items;
+  const data = await fetchJson(`https://rss.applemarketingtools.com/api/v2/${cc}/podcasts/top/100/podcasts.json`, 6000);
+  const items = ((data.feed && data.feed.results) || []).map(podcastFromChart).filter((p) => p.title);
+  CHART_MEMO.set(cc, { at: now, items });
+  return items;
+}
+
+async function chartSearch(q, cc, limit) {
+  const terms = normAr(q).split(' ').filter(Boolean);
+  if (!terms.length) return [];
+  const markets = ['eg', 'sa', 'ae', cc].filter((v, i, a) => a.indexOf(v) === i);
+  const seen = new Set();
+  const scored = [];
+  for (const m of markets) {
+    let items = [];
+    try {
+      items = await chartCorpus(m);
+    } catch {
+      continue;
+    }
+    for (const p of items) {
+      const key = p.feed || p.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const sc = scoreTitle(p.title, terms);
+      if (sc.matched) scored.push([sc.matched, sc.score, p]);
+    }
+  }
+  scored.sort((a, b) => b[0] - a[0] || b[1] - a[1] || String(a[2].title).length - String(b[2].title).length);
+  return scored.slice(0, limit).map((r) => r[2]);
+}
+
+/* ---- what people actually type -----------------------------------------
+   The query text, whether anything came back, and how many. No address, no
+   session, nothing that points at a person. One write per query per half
+   hour per isolate keeps the KV write count small. */
+const LOG_MEMO = new Map();
+let LOG_BUDGET = 400;
+async function logSearch(env, q, n, degraded) {
+  if (!env || !env.PODFORGE) return;
+  const key = normAr(q).slice(0, 80);
+  if (!key) return;
+  const now = Date.now();
+  const last = LOG_MEMO.get(key);
+  if (last && now - last < 1800000) return;
+  if (LOG_BUDGET <= 0) return;
+  LOG_MEMO.set(key, now);
+  LOG_BUDGET -= 1;
+  const stamp = String(now).padStart(14, '0');
+  const row = { q: String(q).slice(0, 80), n, d: degraded || '', t: now };
+  try {
+    await env.PODFORGE.put(`slog:${stamp}:${Math.random().toString(36).slice(2, 7)}`, JSON.stringify(row), { expirationTtl: 2592000 });
+  } catch {
+    /* a log that cannot be written must never cost a search */
+  }
+}
+
+async function searchPodcasts(url, req, ctx, env) {
   const q = (url.searchParams.get('q') || '').trim();
   if (!q) return json({ items: [] }, 0);
   const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '24', 10) || 24, 1), 50);
   const cc = (url.searchParams.get('cc') || 'us').replace(/[^a-z]/gi, '').slice(0, 2) || 'us';
-  return cached(req, ctx, 21600, async () => {
-    // Apple's search API rate-limits datacenter traffic hard, so this is best
-    // effort: the app searches its own catalog first and merges these in when
-    // Apple happens to answer.
+  /* Not cached: the answer depends on whether Apple is throttling right now,
+     and a cached failure is exactly what used to hide results for six hours. */
+  let items = [];
+  let degraded = '';
+  try {
     const data = await fetchJson(
       `https://itunes.apple.com/search?media=podcast&entity=podcast&limit=${limit}&country=${cc}&term=${encodeURIComponent(q)}`,
       4500
     );
-    const items = (data.results || []).map(podcastFromItunes).filter((p) => p.title && p.art);
-    return json({ items, q, cc }, 21600);
-  });
+    items = (data.results || []).map(podcastFromItunes).filter((p) => p.title && p.art);
+  } catch (err) {
+    degraded = 'apple';
+  }
+  if (!items.length) {
+    /* either Apple is down or it genuinely had nothing: the charts are the
+       second opinion, and they are cached per isolate so this stays cheap */
+    try {
+      const chart = await chartSearch(q, cc, limit);
+      if (chart.length) items = chart;
+      else if (degraded) degraded = 'apple-empty';
+    } catch {
+      if (!degraded) degraded = 'charts';
+    }
+  }
+  if (env) ctx.waitUntil(logSearch(env, q, items.length, degraded));
+  return json({ items, q, cc, ...(degraded ? { degraded } : {}) }, 0);
 }
 
 async function topPodcasts(url, req, ctx) {
@@ -436,7 +569,38 @@ export default {
       const gate = rateLimit(`proxy:${clientIp(request)}`, 120, 6e4);
       if (!gate.ok) return tooMany(gate.retry);
     }
-    if (path === '/api/search') return searchPodcasts(url, request, ctx);
+    if (path === '/api/search') return searchPodcasts(url, request, ctx, env);
+    if (path === '/api/searchlog') {
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '200', 10) || 200, 1), 500);
+      const list = await env.PODFORGE.list({ prefix: 'slog:', limit: 1000 });
+      const keys = list.keys.map((k) => k.name).sort().slice(-limit);
+      const rows = [];
+      for (const k of keys) {
+        const raw = await env.PODFORGE.get(k);
+        if (!raw) continue;
+        try {
+          rows.push(JSON.parse(raw));
+        } catch {
+          /* skip a damaged row rather than fail the view */
+        }
+      }
+      const by = new Map();
+      for (const r of rows) {
+        const e = by.get(r.q) || { q: r.q, searches: 0, empty: 0, last: 0 };
+        e.searches += 1;
+        if (!r.n) e.empty += 1;
+        e.last = Math.max(e.last, r.t || 0);
+        by.set(r.q, e);
+      }
+      const all = [...by.values()];
+      return json({
+        total: rows.length,
+        emptySearches: rows.filter((r) => !r.n).length,
+        top: all.sort((a, b) => b.searches - a.searches).slice(0, 40),
+        zero: all.filter((e) => e.empty).sort((a, b) => b.empty - a.empty).slice(0, 40),
+        rows,
+      }, 0);
+    }
     if (path === '/api/top') return topPodcasts(url, request, ctx);
     if (path === '/api/lookup') return lookupPodcast(url, request, ctx);
     if (path === '/api/feed') return feedRoute(url, request, ctx);
