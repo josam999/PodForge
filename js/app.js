@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T16:10:51Z';
+window.__podforgeBuild = '2026-12-14T16:17:10Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -499,7 +499,7 @@ async function runSearch(q) {
     state.searchDegraded = !!data.degraded;
     renderEpisodeHits(q, data.episodes || []);
     if (!(data.episodes || []).length) {
-      episodesDirect(q).then((eps) => { if (eps.length) renderEpisodeHits(q, eps); }).catch(() => {});
+      episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
     }
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
@@ -512,7 +512,7 @@ async function runSearch(q) {
     finishSearch(q, all, local);
   } catch (err) {
     if (err.name === 'AbortError') return;
-    episodesDirect(q).then((eps) => { if (eps.length) renderEpisodeHits(q, eps); }).catch(() => {});
+    episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
     finishSearch(q, local, local);
   }
 }
@@ -569,6 +569,19 @@ async function episodesDirect(q) {
       date: String(r.releaseDate || '').slice(0, 10),
     }))
     .filter((e) => e.title && e.show && e.showId);
+}
+
+/* Whatever the phone found directly is worth keeping: the worker stores it, so
+   the next person who types these words gets them from the cache instead of
+   spending a call that Apple is likely to throttle. */
+function saveEpisodes(q, eps) {
+  if (!eps || !eps.length) return;
+  try {
+    fetch(WORKER + '/api/search/episodes/save', {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q, episodes: eps }),
+    }).catch(() => {});
+  } catch (_) {}
 }
 
 /* A page with one card in the corner reads as unfinished, so a short result
