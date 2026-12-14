@@ -14,7 +14,7 @@
  *   GET /api/audio?u=..                      audio proxy (Range passthrough)
  */
 
-const VERSION = 'podforge-2';
+const VERSION = 'podforge-1';
 const UA = 'PodForge/1.0 (+https://josam999.github.io/PodForge/)';
 const RB = 'https://de1.api.radio-browser.info';
 
@@ -24,52 +24,6 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Range, Content-Type, If-None-Match, Authorization, X-PodForge-Gate',
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, X-PodForge-Cache',
 };
-
-/* ------------------------------------------------------------------ *
- * Rate limits
- *
- * A Worker has no shared memory, so this is a per-isolate counter: it costs
- * nothing, it stops a script that hammers one endpoint from one place, and it
- * is honest about being best effort (a global limit belongs in a WAF rule).
- * Login attempts are counted per address AND per email, so one account cannot
- * be guessed at from many places at once.
- * ------------------------------------------------------------------ */
-const RL = new Map();
-function rateLimit(key, limit, windowMs) {
-  const now = Date.now();
-  if (RL.size > 4000) {
-    for (const [k, v] of RL) if (now - v.t > windowMs) RL.delete(k);
-  }
-  const rec = RL.get(key);
-  if (!rec || now - rec.t > windowMs) {
-    RL.set(key, { n: 1, t: now });
-    return { ok: true, retry: 0 };
-  }
-  rec.n += 1;
-  if (rec.n > limit) return { ok: false, retry: Math.ceil((rec.t + windowMs - now) / 1000) };
-  return { ok: true, retry: 0 };
-}
-const clientIp = (request) => request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
-
-/* Which pages may use the proxy routes. A browser always says where a
-   subresource came from; a request with no origin at all (curl, a player) is
-   let through, and every other site is refused. */
-const APP_HOSTS = new Set(['josam999.github.io', 'localhost', '127.0.0.1', '[::1]']);
-function appAsks(request) {
-  const raw = request.headers.get('Origin') || request.headers.get('Referer') || '';
-  if (!raw) return true;
-  try {
-    const host = new URL(raw).hostname;
-    return APP_HOSTS.has(host);
-  } catch {
-    return false;
-  }
-}
-function tooMany(retry) {
-  const res = json({ error: 'slow', retry }, 0, 429);
-  res.headers.set('Retry-After', String(retry || 60));
-  return res;
-}
 
 function withCors(res) {
   for (const k of Object.keys(CORS)) res.headers.set(k, CORS[k]);
@@ -99,22 +53,6 @@ async function fetchJson(url, ms) {
   const res = await fetchWithTimeout(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } }, ms);
   if (!res.ok) throw new Error('upstream ' + res.status);
   return res.json();
-}
-
-/* Upstream bodies are attacker-shaped: a feed can be a gigabyte of XML or a
-   JSON array of ten thousand stations. Read with a ceiling and give up rather
-   than parse the whole thing in a Worker with 128MB of memory. */
-const MAX_TEXT = 8 * 1024 * 1024;
-async function readCapped(res, max = MAX_TEXT) {
-  // Refuse an oversized body before reading it, and check again after: a
-  // hand-rolled chunk loop here cost more CPU than the parse it was guarding
-  // and started failing big feeds outright, so this stays on the fast native
-  // path.
-  const len = Number(res.headers.get('Content-Length') || 0);
-  if (len > max) throw new Error('upstream too large');
-  const text = await res.text();
-  if (text.length > max) throw new Error('upstream too large');
-  return text;
 }
 
 /** Serve from the edge cache, otherwise run producer() and store the result. */
@@ -379,11 +317,9 @@ async function feedRoute(url, req, ctx) {
       redirect: 'follow',
     }, 12000);
     if (!res.ok) throw new Error('feed ' + res.status);
-    const text = await readCapped(res);
+    const text = await res.text();
     if (!/<rss|<feed/i.test(text.slice(0, 2000))) throw new Error('not a feed');
     const feed = parseFeed(text);
-    // A show with a thousand episodes is a scroll, not a feature.
-    if (feed.episodes.length > 400) feed.episodes = feed.episodes.slice(0, 400);
     return json(feed, 1800);
   });
 }
@@ -402,7 +338,7 @@ async function radioRoute(url, req, ctx) {
   if (country) params.set('countrycode', country.toUpperCase());
   return cached(req, ctx, 3600, async () => {
     const data = await fetchJson(`${RB}/json/stations/search?${params.toString()}`);
-    const items = (Array.isArray(data) ? data : []).slice(0, 200).map(stationFromRadio).filter((s) => s.title && s.url);
+    const items = (Array.isArray(data) ? data : []).map(stationFromRadio).filter((s) => s.title && s.url);
     return json({ items, q, country }, 3600);
   });
 }
@@ -446,14 +382,6 @@ export default {
       return json({ ok: true, service: 'PodForge edge', version: VERSION, routes: ['/api/search', '/api/top', '/api/lookup', '/api/feed', '/api/radio', '/api/audio'] }, 0);
     }
     if (path === '/api/health') return json({ ok: true, version: VERSION, now: new Date().toISOString() }, 0);
-    if (path === '/api/feed' || path === '/api/audio') {
-      // These two take any URL the caller names, so they are the routes an
-      // abuser would use as a free proxy. Two guards: a page on another site
-      // may not point them anywhere, and one address gets 120 a minute.
-      if (!appAsks(request)) return json({ error: 'origin' }, 0, 403);
-      const gate = rateLimit(`proxy:${clientIp(request)}`, 120, 60000);
-      if (!gate.ok) return tooMany(gate.retry);
-    }
     if (path === '/api/search') return searchPodcasts(url, request, ctx);
     if (path === '/api/top') return topPodcasts(url, request, ctx);
     if (path === '/api/lookup') return lookupPodcast(url, request, ctx);
@@ -577,41 +505,24 @@ async function readSubs(env, uid) {
   }
 }
 
-const TEST_MAIL = /@(example\.(com|org|net)|podforge\.test)$/i;
-
 async function authRoute(request, env, url) {
   const path = url.pathname;
-  const ip = clientIp(request);
-  if (path === '/api/auth/login' || path === '/api/auth/signup') {
-    // 20 tries a minute from one address is far more than a person needs and
-    // far less than a password list does.
-    const gate = rateLimit(`auth:${ip}`, 20, 60000);
-    if (!gate.ok) return tooMany(gate.retry);
-  }
-  if (path === '/api/auth/code' || path === '/api/auth/verify') {
-    const gate = rateLimit(`code:${ip}`, 10, 60000);
-    if (!gate.ok) return tooMany(gate.retry);
-  }
 
   if (path === '/api/auth/signup' && request.method === 'POST') {
-    const signupKey = `signup:${ip}`;
-    let made = 0;
-    try { made = Number(await env.PODFORGE.get(signupKey)) || 0; } catch { made = 0; }
-    if (made >= 5) return tooMany(3600);
     const { email, password } = await jsonBody(request);
     const mail = String(email || '').trim().toLowerCase();
     if (!validEmail(mail)) return json({ error: 'email' }, 0, 400);
     if (typeof password !== 'string' || password.length < 8) return json({ error: 'password' }, 0, 400);
 
-    // Never overwrite an account that already exists, verified or not: that
-    // path let anyone take over an address by signing up for it again.
     const existing = await env.PODFORGE.get(`user:${mail}`);
-    if (existing) return json({ error: 'exists' }, 0, 409);
+    if (existing) {
+      const user = JSON.parse(existing);
+      if (user.verified) return json({ error: 'exists' }, 0, 409);
+    }
     const salt = randHex(16);
     const pass = await hashPassword(password, salt);
     const user = { email: mail, name: mail.split('@')[0], salt, pass, verified: true, at: Date.now() };
     await env.PODFORGE.put(`user:${mail}`, JSON.stringify(user));
-    try { await env.PODFORGE.put(signupKey, String(made + 1), { expirationTtl: 3600 }); } catch { /* kv busy */ }
     const token = await sessionFor(env, mail, mail);
     // Signing up does not wait on a mail provider. /api/auth/code and
     // /api/auth/verify stay wired for the day one exists, so it becomes a
@@ -631,12 +542,8 @@ async function authRoute(request, env, url) {
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
     const sent = await sendCode(env, mail, code);
-    // The gate's own address is the only place a code comes back in the
-    // response. Reading a real account's code out of this endpoint would be a
-    // password reset for anyone holding the gate key.
     const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
-    const testMail = TEST_MAIL.test(mail);
-    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate && testMail ? { gateCode: code } : {}) });
+    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate ? { gateCode: code } : {}) });
   }
 
   if (path === '/api/auth/verify' && request.method === 'POST') {
@@ -666,24 +573,12 @@ async function authRoute(request, env, url) {
   if (path === '/api/auth/login' && request.method === 'POST') {
     const { email, password } = await jsonBody(request);
     const mail = String(email || '').trim().toLowerCase();
-    // Eight wrong passwords for one address in fifteen minutes is a guess, not
-    // a person. The counter lives in KV so it holds across isolates and across
-    // the addresses a guesser moves between; the in-memory limit above still
-    // catches a single machine before it gets that far.
-    const failKey = `fail:${mail}`;
-    let fails = 0;
-    try { fails = Number(await env.PODFORGE.get(failKey)) || 0; } catch { fails = 0; }
-    if (fails >= 8) return tooMany(900);
     const raw = await env.PODFORGE.get(`user:${mail}`);
     if (!raw) return json({ error: 'nouser' }, 0, 404);
     const user = JSON.parse(raw);
     if (!user.verified) return json({ error: 'unverified' }, 0, 403);
     const pass = await hashPassword(String(password || ''), user.salt);
-    if (pass !== user.pass) {
-      try { await env.PODFORGE.put(failKey, String(fails + 1), { expirationTtl: 900 }); } catch { /* kv busy */ }
-      return json({ error: 'password' }, 0, 401);
-    }
-    try { await env.PODFORGE.delete(failKey); } catch { /* kv busy */ }
+    if (pass !== user.pass) return json({ error: 'password' }, 0, 401);
     const token = await sessionFor(env, mail, mail);
     return json({ token, email: mail, name: user.name || mail.split('@')[0], subs: await readSubs(env, mail) });
   }

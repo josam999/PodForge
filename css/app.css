@@ -147,8 +147,8 @@ main{padding:6px 16px 0;min-width:0}
 .rcard .logo-c{width:44px;height:44px;border-radius:12px;flex:none;background:var(--blue50);display:grid;place-items:center;overflow:hidden;color:var(--blue400);position:relative}
 .rcard .logo-c img{width:100%;height:100%;object-fit:cover}
 .rcard .rmeta{min-width:0;flex:1;overflow:hidden}
-.rcard .rn{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rcard .rt{display:block;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.rcard .rn{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcard .rt{font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .rcard .live{font-size:9.5px;font-weight:800;color:#c62828;background:#ffe9e9;border-radius:6px;padding:2px 6px;flex:none}
 
 /* show view */
@@ -665,10 +665,10 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 }
 .fullplayer.open{transform:none}
 .fullplayer[hidden]{display:none}
-.fp-grab{position:relative;display:flex;align-items:center;justify-content:center;
+.fp-grab{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;
   height:18px;flex:0 0 auto;touch-action:none;cursor:grab}
 .fp-grip{width:44px;height:4px;border-radius:99px;background:rgba(20,87,192,.24)}
-.fp-home{position:absolute;inset-inline-start:0;top:-2px;--circle-size:var(--circle-sm)}
+.fp-home{position:absolute;inset-inline-start:0;top:-6px}
 .fp-mute{position:absolute;inset-inline-start:42px;top:-2px;--circle-size:var(--circle-sm);
   --circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
 .fp-mute.off{opacity:.45}
@@ -691,3 +691,11 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 /* while the drawer is up it owns the bottom of the screen: the nav and the small
    player are behind it, so they stop ghosting through the glass underneath */
 body.drawer-open .tabbar,body.drawer-open #player{visibility:hidden}
+/* one uniform dim: the header's own sticky bands stop painting their own tint
+   over the dim, so there is no seam at their lower edge while the drawer is up */
+body.drawer-open .top,body.drawer-open .searchwrap{
+  background:transparent!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  border-bottom-color:transparent!important;
+  box-shadow:none!important;
+}

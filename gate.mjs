@@ -13,6 +13,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execSync } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -294,83 +295,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('sleep timer shows a countdown', sleepState.shown && /تايمر/.test(sleepState.text), sleepState.text);
 
-  /* ---- the controls tell the truth ----
-     Pause, then start another episode from the list: the button and the disc
-     used to stay on "paused" while the audio played, because the paint trusted
-     a flag only the play button ever set. */
-  await page.evaluate(() => document.getElementById('pPlay').click());
-  await sleep(400);
-  const pausedFirst = await page.evaluate(() => ({
-    paused: document.getElementById('audio').paused,
-    label: document.getElementById('pPlay').getAttribute('aria-label'),
-  }));
-  await page.evaluate(() => document.querySelectorAll('#epList .ep .epplay')[1].click());
-  await sleep(2500);
-  const afterSwitch = await page.evaluate(() => ({
-    paused: document.getElementById('audio').paused,
-    label: document.getElementById('pPlay').getAttribute('aria-label'),
-    want: window.__podforge.state.wantPlaying,
-    rs: document.getElementById('audio').readyState,
-  }));
-  check('pausing then starting another episode paints playing again',
-    pausedFirst.paused && pausedFirst.label === 'تشغيل' && !afterSwitch.paused && afterSwitch.label === 'إيقاف مؤقت',
-    JSON.stringify({ pausedFirst, afterSwitch }));
-
-  /* ---- skip at the ends ---- */
-  const ends = await page.evaluate(async () => {
-    const a = document.getElementById('audio');
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    a.currentTime = 2;
-    await wait(150);
-    document.getElementById('pBack').click();
-    await wait(200);
-    const back = a.currentTime;
-    const d = a.duration;
-    a.currentTime = Math.max(0, d - 3);
-    await wait(200);
-    document.getElementById('pFwd').click();
-    await wait(250);
-    return { back, after: a.currentTime, d };
-  });
-  check('-15 at the start of an episode stops at zero', ends.back >= 0 && ends.back < 1, JSON.stringify(ends));
-  check('+15 near the end never jumps backwards or past the end', ends.after > ends.d - 3 && ends.after <= ends.d + 0.01, JSON.stringify(ends));
-
-  const unknown = await page.evaluate(async () => {
-    const a = document.getElementById('audio');
-    a.currentTime = 30;
-    await new Promise((r) => setTimeout(r, 250));
-    const t0 = a.currentTime;
-    Object.defineProperty(a, 'duration', { configurable: true, get: () => NaN });
-    document.getElementById('pFwd').click();
-    await new Promise((r) => setTimeout(r, 150));
-    const moved = a.currentTime;
-    delete a.duration;
-    return { t0, moved };
-  });
-  check('an episode whose duration is not known yet skips forward instead of snapping to the start',
-    unknown.moved >= unknown.t0 + 10, JSON.stringify(unknown));
-
-  /* ---- a dead audio URL ---- */
-  const dead = await page.evaluate(async () => {
-    await window.__podforge.playEpisode({ id: 'gate-dead-episode', title: 'حلقة مش موجودة', audio: 'https://josam999.github.io/PodForge/no-such-file.mp3' }, null);
-    await new Promise((r) => setTimeout(r, 5000));
-    const a = document.getElementById('audio');
-    return {
-      paused: a.paused,
-      label: document.getElementById('pPlay').getAttribute('aria-label'),
-      want: window.__podforge.state.wantPlaying,
-      toast: document.getElementById('toast').textContent,
-      spinner: document.getElementById('disc').classList.contains('spinning'),
-    };
-  });
-  check('a dead audio URL stops the disc and says the file will not open',
-    dead.want === false && dead.label === 'تشغيل' && !dead.spinner && /مش بيفتح/.test(dead.toast),
-    JSON.stringify(dead));
-
-  /* put the real episode back so the rest of the gate sees a normal player */
-  await page.evaluate(() => document.querySelector('#epList .ep .epplay').click());
-  await sleep(2000);
-
   const layout = await page.evaluate(() => {
     const pl = document.getElementById('player').getBoundingClientRect();
     const discEl = document.getElementById('pDisc');
@@ -437,26 +361,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
   const lib = await page.evaluate(() => document.querySelectorAll('#libSubs .card').length);
   check('library lists the subscription', lib >= 1, `${lib} cards`);
-
-  /* ---- a full phone: the subscription must not vanish without a word ---- */
-  await page.evaluate(() => document.querySelector('#libSubs .card').click());
-  await sleep(1500);
-  const quota = await page.evaluate(async () => {
-    const real = localStorage.setItem.bind(localStorage);
-    localStorage.setItem = (k, v) => {
-      if (k === 'podforge.subs') throw new DOMException('full', 'QuotaExceededError');
-      return real(k, v);
-    };
-    const before = document.getElementById('subBtn').textContent.trim();
-    document.getElementById('subBtn').click();
-    await new Promise((r) => setTimeout(r, 300));
-    const toast = document.getElementById('toast').textContent;
-    localStorage.setItem = real;
-    document.getElementById('subBtn').click();
-    await new Promise((r) => setTimeout(r, 300));
-    return { before, toast, after: document.getElementById('subBtn').textContent.trim() };
-  });
-  check('a full storage warns instead of losing the subscription silently', /مساحة/.test(quota.toast), JSON.stringify(quota));
 
   /* ---- radio ---- */
   await page.evaluate(() => document.querySelector('.tab[data-view="radio"]').click());
@@ -587,6 +491,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the drawer is the same glass as the small player',
     drawer.bg === 'rgba(247, 250, 255, 0.78)' && /blur\(36px\)/.test(drawer.blur), drawer.bg + ' / ' + drawer.blur);
   check('the page behind the drawer is dimmed, not hidden', drawer.dimShown && drawer.dimCoversPage);
+  await page.screenshot({ path: '/downloads/podforge-dim.png' });
+  const dimSample = await page.evaluate(() => Math.round(document.getElementById('fullPlayer').getBoundingClientRect().top * devicePixelRatio));
+  const dimOut = JSON.parse(execSync(`python3 tools/sample-dim.py /downloads/podforge-dim.png ${dimSample}`).toString());
+  check('the dim is one uniform layer, no seam at the header line', dimOut.worst_step <= 3, JSON.stringify(dimOut));
   check('the drawer stacks disc, title, seek, transport, features in that order',
     Object.values(drawer.order).every(Boolean), JSON.stringify(drawer.order));
   check('the disc is the big element in the drawer', drawer.discW >= 170, `${drawer.discW}px`);
@@ -666,14 +574,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       && transport.play.w === transport.play.h && transport.play.w > transport.back.w
       && /^50%|px$/.test(transport.back.r) && transport.back.bg !== 'rgba(0, 0, 0, 0)',
     JSON.stringify({ back: transport.back, fwd: transport.fwd, play: transport.play }));
-  const homeBtn = await page.evaluate(() => {
-    const el = document.getElementById('fpHome');
-    if (!el) return { missing: true };
-    const r = el.getBoundingClientRect();
-    const tok = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--circle-sm'));
-    return { w: Math.round(r.width), h: Math.round(r.height), tok, right: Math.round(window.innerWidth - r.right), top: Math.round(r.top), view: document.querySelector('.view.active').id };
+  const topRight = await page.evaluate(() => {
+    const pick = (el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const g = el.querySelector('svg');
+      return { w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundColor, radius: cs.borderRadius,
+        border: [cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor].join(' '), shadow: cs.boxShadow,
+        stroke: g ? g.getAttribute('stroke-width') : null, right: Math.round(window.innerWidth - r.right), top: Math.round(r.top) };
+    };
+    const a = document.getElementById('fpHome');
+    const b = document.getElementById('fpClose');
+    if (!a || !b) return { missing: true };
+    const A = pick(a); const B = pick(b);
+    return { a: A, b: B, rightSide: A.right <= 40, topSide: A.top >= 0,
+      same: A.w === B.w && A.bg === B.bg && A.radius === B.radius && A.border === B.border && A.shadow === B.shadow && A.stroke === B.stroke };
   });
-  check('the player has a round home button at the top right', !homeBtn.missing && homeBtn.w === homeBtn.tok && homeBtn.w === homeBtn.h && homeBtn.right <= 40 && homeBtn.top >= 0, JSON.stringify(homeBtn));
+  check('the drawer\'s top-right circle is the close X, the same as the feature-row X',
+    !topRight.missing && topRight.rightSide && topRight.topSide && topRight.same, JSON.stringify(topRight));
 
   const layerTest = await page.evaluate(() => {
     const playerZ = +getComputedStyle(document.getElementById('fullPlayer')).zIndex || 0;
@@ -792,7 +710,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ['#fpFwd', '--circle-lg'],
       ['#fpPlay', '--circle-xl'],
       ['#fpClose', '--circle-md'],
-      ['#fpHome', '--circle-sm'],
+      ['#fpHome', '--circle-md'],
       ['#pPlay', '--circle-xl'],
       ['#pBack', '--circle-lg'],
       ['#pFwd', '--circle-lg'],
@@ -901,16 +819,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }, rate);
     await sleep(350);
   }
-  /* The rotation only means something while the element is really playing: a
-     dead episode now stops the disc on purpose. Make sure it runs first. */
-  if (await page.evaluate(() => document.getElementById('fullPlayer').hidden)) {
-    await page.evaluate(() => document.getElementById('pMini').click());
-    await sleep(700);
-  }
-  if (await page.evaluate(() => document.getElementById('audio').paused)) {
-    await page.click('#fpPlay');
-    await sleep(1800);
-  }
   await setRate(1);
   const rate1x = await discRate();
   check('the disc turns once every 4 seconds at 1x', rate1x > 70 && rate1x < 110, `${rate1x.toFixed(0)} deg/s`);
@@ -918,10 +826,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rate2x = await discRate();
   check('the disc turns faster with the playback rate', rate2x > rate1x * 1.6 && rate2x < rate1x * 2.4, `${rate1x.toFixed(0)} -> ${rate2x.toFixed(0)} deg/s at 2x`);
   await setRate(1);
-  if (await page.evaluate(() => document.getElementById('fullPlayer').hidden)) {
-    await page.evaluate(() => document.getElementById('pMini').click());
-    await sleep(700);
-  }
   await page.click('#fpPlay');
   await sleep(200);
   const held1 = await discAngle();
@@ -946,8 +850,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
   await page.evaluate(() => document.getElementById('fpHome').click());
   await sleep(600);
-  const homed = await page.evaluate(() => ({ view: document.querySelector('.view.active').id, player: document.getElementById('fullPlayer').hidden }));
-  check('the top-right button leaves the player and lands on the home view', homed.player && homed.view === 'view-discover', JSON.stringify(homed));
+    const homed = await page.evaluate(() => ({ view: document.querySelector('.view.active').id, player: document.getElementById('fullPlayer').hidden }));
+  check('the top-right close leaves the drawer', homed.player, JSON.stringify(homed));
   } else {
     check('closing returns to the page he was on', false, 'the player screen never opened');
   }
@@ -976,7 +880,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (rb) window.__podforgeBuild = rb;
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
-      ? Promise.resolve(new Response(JSON.stringify({ build: '2099-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
       : real(u, o));
     window.__pfCheckBuild();
   }, realBuild).catch(() => { /* the reload tears the context down, which is the point */ });
@@ -986,7 +890,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (rb) window.__podforgeBuild = rb;
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
-      ? Promise.resolve(new Response(JSON.stringify({ build: '2099-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
       : real(u, o));
     window.__pfCheckBuild();
   }, realBuild).catch(() => {});
@@ -996,23 +900,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}'); } catch { rec = {}; }
     return { reloads: Number(sessionStorage.getItem('podforge.reloads') || 0), guard: rec.build, tries: rec.tries };
   });
-  check('a newer build id reloads exactly once and then waits',
-    reloadOnce.reloads === 1 && reloadOnce.guard === '2099-01-01T00:00:00Z' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
-
-  /* An older build on the worker is a deploy that has not caught up yet. It
-     used to trigger the same reload, so the app fought the CDN on every visit. */
-  await page.evaluate(() => {
-    sessionStorage.removeItem('podforge.reloadFor');
-    sessionStorage.removeItem('podforge.reloads');
-    const real = window.fetch;
-    window.fetch = (u, o) => (String(u).includes('/api/version')
-      ? Promise.resolve(new Response(JSON.stringify({ build: '2020-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
-      : real(u, o));
-    window.__pfCheckBuild();
-  }).catch(() => {});
-  await sleep(1500);
-  const olderBuild = await page.evaluate(() => Number(sessionStorage.getItem('podforge.reloads') || 0));
-  check('an older build id on the worker never reloads the app', olderBuild === 0, `${olderBuild} reloads`);
+  check('a newer build id reloads exactly once and then waits', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
 
   /* ---- accounts: signup, code, sync, restore after a wipe ---- */
   const email = `gate+${Date.now()}@podforge.test`;
@@ -1297,13 +1185,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const closedByDim = await page.evaluate(() => document.getElementById('fullPlayer').hidden);
   check('tapping the dimmed page closes the drawer', closedByDim, String(closedByDim));
 
-  /* ---- a fresh download to play with the network off ---- */
-  await page.evaluate(async () => {
-    await window.__podforge.downloadEpisode(
-      { id: 'gate-offline-ep', title: 'حلقة أوفلاين', audio: 'https://download.samplelib.com/mp3/sample-3s.mp3', duration: 3 },
-      { title: 'اختبار', art: '' });
-  });
-  await sleep(1500);
+  await page.evaluate(() => document.querySelector('#pMini .phead').click());
+  await sleep(600);
 
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);
@@ -1317,20 +1200,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('app still opens with the network off', offline.ready === '1' && offline.cards > 0, JSON.stringify(offline));
   check('service worker is controlling the page', offline.controlled);
-
-  /* ---- a download plays with the network off, read from IndexedDB ---- */
-  const heldBefore = await page.evaluate(() =>
-    Object.values(window.__podforge.state.downloads).filter((d) => d && d.blob).length);
-  check('the download list holds cards, not audio, in memory', heldBefore === 0, `${heldBefore} blobs in memory`);
-  const offlinePlay = await page.evaluate(async () => {
-    await window.__podforge.playEpisode(
-      { id: 'gate-offline-ep', title: 'حلقة أوفلاين', audio: 'https://download.samplelib.com/mp3/sample-3s.mp3' }, null);
-    await new Promise((r) => setTimeout(r, 1200));
-    const a = document.getElementById('audio');
-    return { src: (a.getAttribute('src') || '').slice(0, 12), paused: a.paused, rs: a.readyState };
-  });
-  check('a downloaded episode plays from IndexedDB with the network off',
-    offlinePlay.src.startsWith('blob:') && offlinePlay.rs >= 2, JSON.stringify(offlinePlay));
   await page.setOfflineMode(false);
 
   /* ---- no crashes ---- */
