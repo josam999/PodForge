@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T16:17:10Z';
+window.__podforgeBuild = '2026-12-14T17:19:25Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -488,6 +488,7 @@ async function runSearch(q) {
   // The catalog lives in the app, so the first results are instant and work offline.
   state.searchDegraded = false;
   renderEpisodeHits(q, []);
+  renderPersonBlock(q, []);
   const local = searchCatalog(q, 40);
   renderPodcastGrid(local, grid);
   if (!local.length) skeletons(grid, 4);
@@ -498,8 +499,9 @@ async function runSearch(q) {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
     state.searchDegraded = !!data.degraded;
     renderEpisodeHits(q, data.episodes || []);
+    renderPersonBlock(q, data.episodes || []);
     if (!(data.episodes || []).length) {
-      episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
+      episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
     }
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
@@ -512,7 +514,7 @@ async function runSearch(q) {
     finishSearch(q, all, local);
   } catch (err) {
     if (err.name === 'AbortError') return;
-    episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
+    episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
     finishSearch(q, local, local);
   }
 }
@@ -569,6 +571,63 @@ async function episodesDirect(q) {
       date: String(r.releaseDate || '').slice(0, 10),
     }))
     .filter((e) => e.title && e.show && e.showId);
+}
+
+/* A person's name should read as a person, not as a stray episode list: the
+   name, how many episodes they appear in, how many shows, then the shows, then
+   the episodes. Only for multi-word queries, so "بودكست" never grows a person. */
+function renderPersonBlock(q, eps) {
+  let wrap = document.getElementById('personWrap');
+  const terms = String(q || '').trim().split(/\s+/).filter(Boolean);
+  if (!eps || !eps.length || terms.length < 2) {
+    if (wrap) wrap.hidden = true;
+    return;
+  }
+  if (!wrap) {
+    wrap = document.createElement('section');
+    wrap.id = 'personWrap';
+    wrap.className = 'sect';
+    const grid = $('#resultsGrid');
+    if (grid && grid.parentNode) grid.parentNode.insertBefore(wrap, grid);
+    else $('#resultsWrap').appendChild(wrap);
+  }
+  const shows = [];
+  const seen = new Set();
+  for (const e of eps) {
+    const key = e.showId || e.show;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    shows.push({ id: e.showId, title: e.show, art: e.art });
+  }
+  wrap.innerHTML = '';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:14px;margin-bottom:14px';
+  const head = document.createElement('div');
+  head.style.cssText = 'display:flex;align-items:center;gap:11px';
+  const av = document.createElement('div');
+  av.style.cssText = 'width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(150deg,var(--blue500),var(--blue700));color:#fff;font-weight:800;font-size:17px';
+  av.textContent = (terms[0] || '').replace(/^ال/, '').charAt(0) || '؟';
+  const meta = document.createElement('div');
+  meta.style.cssText = 'min-width:0';
+  meta.innerHTML = `<div style="font-size:16px;font-weight:800;color:var(--blue900)">${esc(q)}</div>`
+    + `<div style="font-size:12px;color:var(--ink3);margin-top:3px">ظهر في ${eps.length} حلقة · في ${shows.length} برنامج</div>`;
+  head.appendChild(av);
+  head.appendChild(meta);
+  card.appendChild(head);
+
+  const chips = document.createElement('div');
+  chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:7px;margin-top:12px';
+  for (const sh of shows) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'font-size:12px;font-weight:700;color:var(--blue700);background:var(--blue50);border:1px solid var(--blue100);border-radius:999px;padding:7px 11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    b.textContent = sh.title;
+    b.addEventListener('click', () => openShow({ id: sh.id, title: sh.title, art: sh.art, cc: 'eg' }));
+    chips.appendChild(b);
+  }
+  card.appendChild(chips);
+  wrap.appendChild(card);
+  wrap.hidden = false;
 }
 
 /* Whatever the phone found directly is worth keeping: the worker stores it, so
