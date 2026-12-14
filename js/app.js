@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T09:03:20Z';
+window.__podforgeBuild = '2026-12-14T15:53:10Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -67,6 +67,7 @@ const normAr = (s) =>
     .replace(/ة/g, 'ه')
     .replace(/ؤ/g, 'و')
     .replace(/ئ/g, 'ي')
+    .replace(/(.)\1+/g, '$1')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -485,6 +486,7 @@ async function runSearch(q) {
   const grid = $('#resultsGrid');
 
   // The catalog lives in the app, so the first results are instant and work offline.
+  state.searchDegraded = false;
   const local = searchCatalog(q, 40);
   renderPodcastGrid(local, grid);
   if (!local.length) skeletons(grid, 4);
@@ -493,6 +495,7 @@ async function runSearch(q) {
   // Apple's search answers when it feels like it; merge it in if it does.
   try {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
+    state.searchDegraded = !!data.degraded;
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
     const remote = (data.items || [])
@@ -516,7 +519,9 @@ function finishSearch(q, shown, local) {
   const asRows = total > 0 && total <= 2;
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
   $('#resultsEmpty').hidden = total > 0;
-  $('#resultsEmpty').textContent = 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+  $('#resultsEmpty').textContent = state.searchDegraded
+    ? 'مفيش نتايج في الدليل، وبحث أبل واقع دلوقتي. جرّب كلمة تانية أو بعد شوية.'
+    : 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
   renderPodcastList(shown, grid, asRows);
   if (asRows) fillRowDescriptions(shown, grid);
 
@@ -1326,32 +1331,71 @@ async function loadCatalog() {
   }
 }
 
-function searchCatalog(q, limit = 40) {
-  const terms = normAr(q).split(' ').filter(Boolean);
-  if (!terms.length || !state.catalog.length) return [];
-  const hits = [];
-  for (const p of state.catalog) {
-    let score = 0;
-    let ok = true;
-    for (const t of terms) {
-      const at = p.hay.indexOf(t);
-      if (at < 0) {
-        ok = false;
-        break;
-      }
-      score += at === 0 ? 3 : 1;
-    }
-    if (ok) hits.push([score, p]);
+/* One letter apart, for the typos people actually make ("بودكست" for
+   "بودكاست"). */
+function near(a, b) {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < la && j < lb) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (la > lb) i += 1;
+    else if (lb > la) j += 1;
+    else { i += 1; j += 1; }
   }
+  return true;
+}
+
+/* Word-level matching, not "every term must appear somewhere in the title".
+   A query with one word the show does not carry used to come back empty even
+   when the other word matched exactly - that was the biggest reason people saw
+   a blank results page. Every term that matches now counts, and when nothing
+   matches outright a second pass allows a single-letter typo. */
+function searchCatalog(q, limit = 40) {
+  const base = normAr(q).split(' ').filter(Boolean);
+  if (!base.length || !state.catalog.length) return [];
+  const terms = base.map((t) => (t.length > 4 && t.startsWith('ال') ? t.slice(2) : t));
+  const pass = (fuzzy, all) => {
+    const hits = [];
+    for (const p of state.catalog) {
+      const words = p.words || (p.words = normAr(`${p.title} ${p.genre || ''} ${p.niche || ''}`).split(' ').filter(Boolean));
+      let matched = 0;
+      let score = 0;
+      for (const t of terms) {
+        let best = 0;
+        for (const w of words) {
+          if (w === t) { best = 4; break; }
+          if (w.startsWith(t)) best = Math.max(best, 3);
+          else if (w.includes(t)) best = Math.max(best, 2);
+          else if (fuzzy && t.length >= 4 && near(w, t)) best = Math.max(best, 1);
+        }
+        if (best) { matched += 1; score += best; }
+      }
+      if (matched && (!all || matched === terms.length)) hits.push([matched, score, p]);
+    }
+    return hits;
+  };
+  /* all the words first (precise), then any word (forgiving), then one-letter
+     typos - each only when the pass before it found nothing */
+  let hits = pass(false, true);
+  if (!hits.length) hits = pass(false, false);
+  if (!hits.length) hits = pass(true, false);
+  if (!hits.length) return [];
   /* An Arabic query never sits above foreign-language rows while any Arabic
      show matches: the title's script is the only reliable language signal. */
   let list = hits;
   if (/[\u0600-\u06FF]/.test(q)) {
-    const arabicHits = hits.filter((h) => isArabicTitle(h[1].title));
+    const arabicHits = hits.filter((h) => isArabicTitle(h[2].title));
     if (arabicHits.length) list = arabicHits;
   }
-  list.sort((a, b) => b[0] - a[0] || a[1].title.length - b[1].title.length);
-  return list.slice(0, limit).map((h) => h[1]);
+  list.sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2].title.length - b[2].title.length);
+  return list.slice(0, limit).map((h) => h[2]);
 }
 
 /* ---------------------------------------------------------------- *
