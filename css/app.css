@@ -147,8 +147,8 @@ main{padding:6px 16px 0;min-width:0}
 .rcard .logo-c{width:44px;height:44px;border-radius:12px;flex:none;background:var(--blue50);display:grid;place-items:center;overflow:hidden;color:var(--blue400);position:relative}
 .rcard .logo-c img{width:100%;height:100%;object-fit:cover}
 .rcard .rmeta{min-width:0;flex:1;overflow:hidden}
-.rcard .rn{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rcard .rt{font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.rcard .rn{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcard .rt{display:block;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .rcard .live{font-size:9.5px;font-weight:800;color:#c62828;background:#ffe9e9;border-radius:6px;padding:2px 6px;flex:none}
 
 /* show view */
