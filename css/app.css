@@ -204,7 +204,7 @@ main{padding:6px 16px 0;min-width:0}
   padding:8px 14px 16px;
 }
 .player[hidden]{display:none}
-.seekrow{display:flex;align-items:center;gap:9px}
+
 .seekrow .time{font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
 #seek{
   -webkit-appearance:none;appearance:none;flex:1;height:22px;background:none;margin:0;
@@ -214,7 +214,7 @@ main{padding:6px 16px 0;min-width:0}
 #seek::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--blue600);
   margin-top:-4.5px;box-shadow:0 2px 6px rgba(20,87,192,.4)}
 #seek::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--blue600)}
-.prow{display:flex;align-items:center;gap:11px;margin-top:2px}
+
 .part{width:46px;height:46px;border-radius:11px;overflow:hidden;flex:none;background:var(--blue50);position:relative}
 .part img{width:100%;height:100%;object-fit:cover}
 .part-fallback{position:absolute;inset:0;display:grid;place-items:center;color:var(--blue400)}
@@ -222,13 +222,9 @@ main{padding:6px 16px 0;min-width:0}
 .pmeta{min-width:0;flex:1}
 .ptitle{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .psub{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.pcontrols{display:flex;align-items:center;gap:2px;flex:none}
-.pbtn svg{width:20px;height:20px}
-.pbtn span{position:absolute;font-size:8.5px;font-weight:800;top:52%;left:50%;transform:translate(-50%,-50%)}
-.pbtn.play{width:46px;height:46px;background:var(--blue600);color:#fff;box-shadow:0 8px 18px rgba(20,87,192,.34)}
-.pbtn.play svg{width:22px;height:22px}
-.pchips{display:flex;align-items:center;gap:7px;margin-top:7px}
-.pspacer{flex:1}
+
+
+
 .chipbtn{font-size:11.5px;font-weight:700;color:var(--blue700);background:var(--blue50);
   border-radius:999px;padding:6px 11px;white-space:nowrap}
 .chipbtn.ghost{background:none;color:var(--ink3);padding:6px;display:grid;place-items:center}
@@ -523,12 +519,12 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
    Each control below only declares which token it uses; the geometry, the fill
    and the glyph sizing all come from the shared rules, so the sheet, the cards
    and the header cannot drift apart. */
-.circ,.fp-btn,.fp-act,.fp-close,.fp-home,.ep .epplay,.ep .epdl,.dl .del,.pbtn,.clear,.fp-vol-step{
+.circ,.fp-btn,.fp-act,.fp-close,.fp-home,.pmini-btn,.pmini-close,.ep .epplay,.ep .epdl,.dl .del,.clear,.fp-vol-step{
   width:var(--circle-size);height:var(--circle-size);border-radius:50%;display:grid;place-items:center;
   flex:0 0 auto;position:relative;padding:0;border:var(--circle-border);
   background:var(--circle-bg,var(--circle-fill));color:var(--circle-ink);
   -webkit-backdrop-filter:none;backdrop-filter:none}
-.circ svg,.fp-btn svg,.fp-act svg,.fp-close svg,.fp-home svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.pbtn svg,.clear svg,.fp-vol-step svg{
+.circ svg,.fp-btn svg,.fp-act svg,.fp-close svg,.fp-home svg,.pmini-btn svg,.pmini-close svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.clear svg,.fp-vol-step svg{
   width:calc(var(--circle-size) * var(--circle-glyph-ratio));height:calc(var(--circle-size) * var(--circle-glyph-ratio))}
 .circ .fp-num,.circ .circ-txt,.fp-btn .fp-num,.fp-act .fp-num{font-size:calc(var(--circle-size) * var(--circle-text-ratio));font-weight:800;line-height:1;color:inherit}
 
@@ -539,7 +535,6 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .ep .epplay{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
 .ep .epdl{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:var(--ink3)}
 .dl .del{--circle-size:var(--circle-sm);--circle-bg:transparent;--circle-ink:#c0392b}
-.pbtn{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
 .clear{--circle-size:var(--circle-xs);--circle-bg:transparent;--circle-ink:var(--ink3)}
 .fp-vol-step{--circle-size:var(--circle-sm);--circle-bg:#fff;--circle-ink:var(--blue700);--circle-border:1px solid var(--line)}
 
@@ -551,8 +546,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
    answer a press, rows settle, the disc eases between speeds. Transform and
    opacity only, 150-250ms, and nothing that delays a tap's result. */
 .sheet{transition:transform .22s cubic-bezier(.2,.8,.25,1)}
-.fp-btn,.fp-close,.fp-home,.circ,.epplay,.epdl,.del,.pbtn,.clear{transition:transform .13s ease-out}
-.fp-btn:active,.fp-close:active,.fp-home:active,.epplay:active,.epdl:active,.del:active,.pbtn:active,.clear:active{transform:scale(.93)}
+.fp-btn,.fp-close,.fp-home,.circ,.epplay,.epdl,.del,.clear{transition:transform .13s ease-out}
+.fp-btn:active,.fp-close:active,.fp-home:active,.epplay:active,.epdl:active,.del:active,.clear:active{transform:scale(.93)}
 @keyframes settle{from{opacity:.001;transform:translateY(8px)}to{opacity:1;transform:none}}
 .card,.row-card{animation:settle .2s cubic-bezier(.2,.8,.25,1) both}
 @media (prefers-reduced-motion: reduce){
@@ -598,7 +593,37 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-act{--circle-size:var(--circle-md);--circle-bg:rgba(255,255,255,.78);--circle-ink:var(--blue700);
   border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(12,40,90,.10)}
 .fp-act.on{--circle-bg:var(--circle-fill);--circle-ink:#fff}
+/* the close circle is one control: identical in the sheet and in the compact row */
+.fp-act.fp-close,.pmini-close{--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft);
+  border:0!important;box-shadow:none}
 @media (max-width:380px){ .fp-actions{gap:9px} }
 
 
 /* cache-bust: the edge cached a zero-byte copy during the previous deploy */
+
+/* ---------------- the mini player: one compact row ----------------
+   Cover, title, play and close. No seek, no chips, no times. It sits above the
+   tab bar with a gap and covers nothing, and it uses the same circle component
+   as the sheet at the mini player's own size. */
+.player{
+  inset-inline:10px;bottom:calc(var(--tabbar-h) + var(--safe-b) + 10px);
+  padding:0;border-radius:18px;background:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);
+  border:1px solid rgba(255,255,255,.85);box-shadow:0 10px 26px rgba(12,40,90,.12);
+}
+.pmini{display:flex;align-items:center;gap:10px;height:68px;padding:0 10px;cursor:pointer}
+.player .part{width:46px;height:46px;border-radius:12px;overflow:hidden;flex:0 0 auto;background:var(--blue50);
+  box-shadow:0 4px 10px rgba(12,40,90,.10)}
+.player .part img{width:100%;height:100%;object-fit:cover;display:block}
+.player .part-fallback{display:grid;place-items:center;width:100%;height:100%;color:var(--blue400)}
+.player .part-fallback svg{width:18px;height:18px}
+.player .pmeta{flex:1;min-width:0}
+.player .ptitle{font-size:13px;font-weight:700;color:var(--blue900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player .psub{font-size:11px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmini-btn{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
+.pmini-close{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
+.paux{display:none!important}
+/* the sleep countdown belongs to the sheet, not the compact row */
+.player .psleep{display:none!important}
+.psleep{font-size:10.5px;font-weight:700;color:var(--blue700);text-align:center;padding:0 0 6px}
+

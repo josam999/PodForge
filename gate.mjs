@@ -235,7 +235,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rowCircle = await page.evaluate(() => {
     const el = document.querySelector('.ep .epplay');
     const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); const g = el.querySelector('svg');
-    return { w: Math.round(r.width), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow,
+    return { w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow,
+      border: [cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor].join(' '), token: cs.getPropertyValue('--circle-size').trim(),
+      strokeAttr: g ? g.getAttribute('stroke-width') : null, strokeComputed: g ? getComputedStyle(g).strokeWidth : null,
       glyph: g ? Math.round(g.getBoundingClientRect().width) : null, ratio: g ? +(g.getBoundingClientRect().width / r.width).toFixed(2) : null };
   });
   await page.screenshot({ path: '/downloads/podforge-show.png' });
@@ -260,7 +262,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('lock-screen metadata is set', playing.mediaSession);
 
   /* ---- speed ---- */
-  await page.click('#pSpeed');
+  /* the sheet's speed circle is the real control; the compact row carries none */
+  await page.evaluate(() => document.getElementById('fpSpeed').click());
   await sleep(300);
   const speedOpts = await page.evaluate(() => document.querySelectorAll('#sheetBody .opt').length);
   check('speed sheet lists the speeds', speedOpts >= 9, `${speedOpts} options`);
@@ -278,7 +281,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('speed is remembered', rate.stored === '1.5', String(rate.stored));
 
   /* ---- sleep timer ---- */
-  await page.click('#pTimer');
+  await page.evaluate(() => document.getElementById('fpTimer').click());
   await sleep(300);
   await page.evaluate(() => {
     const opt = Array.from(document.querySelectorAll('#sheetBody .opt')).find((b) => b.textContent.includes('٥ دقايق'));
@@ -293,22 +296,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const layout = await page.evaluate(() => {
     const pl = document.getElementById('player').getBoundingClientRect();
-    const dl = document.getElementById('pDownload').getBoundingClientRect();
-    const tb = document.querySelector('.tabbar');
-    const tbRect = tb.getBoundingClientRect();
+    const row = document.getElementById('pMini').getBoundingClientRect();
+    const art = document.getElementById('pArtWrap').getBoundingClientRect();
+    const tbRect = document.querySelector('.tabbar').getBoundingClientRect();
+    const vis = (el) => !!el && el.offsetParent !== null;
+    const circles = Array.from(document.querySelectorAll('#player .circ')).filter(vis);
+    const title = document.getElementById('pTitle');
+    const ts = getComputedStyle(title);
+    const tr = title.getBoundingClientRect();
     const t = document.getElementById('toast');
-    const tr = t.getBoundingClientRect();
-    const overlap = !t.hidden && !(tr.bottom <= dl.top || tr.top >= dl.bottom || tr.right <= dl.left || tr.left >= dl.right);
+    const trc = t.getBoundingClientRect();
+    const pp = document.getElementById('pPlay').getBoundingClientRect();
+    const overlap = !t.hidden && !(trc.bottom <= pp.top || trc.top >= pp.bottom || trc.right <= pp.left || trc.left >= pp.right);
     return {
-      playerTop: Math.round(pl.top), playerBottom: Math.round(pl.bottom),
-      chipBottom: Math.round(dl.bottom), tbTop: Math.round(tbRect.top),
-      tbBg: getComputedStyle(tb).backgroundColor, toastOverlaps: overlap, innerH: innerHeight,
+      rowH: Math.round(row.height), panelH: Math.round(pl.height), gap: Math.round(tbRect.top - pl.bottom),
+      artIn: [Math.round(art.top - pl.top), Math.round(pl.bottom - art.bottom), Math.round(art.left - pl.left), Math.round(pl.right - art.right)],
+      artRound: getComputedStyle(document.getElementById('pArtWrap')).borderRadius,
+      circles: circles.length, circleIds: circles.map((e) => e.id),
+      seekVisible: vis(document.getElementById('seek')), timesVisible: vis(document.getElementById('tCur')) || vis(document.getElementById('tDur')),
+      chips: Array.from(document.querySelectorAll('#player .chipbtn')).filter(vis).length,
+      sleepVisible: vis(document.querySelector('#player .psleep')),
+      titleLines: Math.round(tr.height), titleOneLine: ts.whiteSpace === 'nowrap' && ts.textOverflow === 'ellipsis' && tr.height < 22,
+      tbBg: getComputedStyle(document.querySelector('.tabbar')).backgroundColor, toastOverlaps: overlap,
     };
   });
-  check('player content fits inside the player', layout.chipBottom <= layout.playerBottom + 1, JSON.stringify(layout));
-  check('player sits above the bottom nav', layout.playerBottom <= layout.tbTop + 1, `${layout.playerBottom} vs ${layout.tbTop}`);
+  check('the mini player is one compact row of 64 to 72px', layout.rowH >= 64 && layout.rowH <= 72, JSON.stringify(layout));
+  check('the mini player sits fully above the tab bar with a gap', layout.gap >= 8, `${layout.gap}px gap`);
+  check('the cover sits fully inside the panel with its own radius', layout.artIn.every((v) => v >= 6) && parseFloat(layout.artRound) > 0, JSON.stringify(layout.artIn) + ' r=' + layout.artRound);
+  check('the mini row holds exactly two circles, play and close',
+    layout.circles === 2 && layout.circleIds.sort().join() === 'pClose,pPlay', JSON.stringify(layout.circleIds));
+  check('the mini row has no seek bar, no times, no chips and no timer label',
+    !layout.seekVisible && !layout.timesVisible && layout.chips === 0 && !layout.sleepVisible, JSON.stringify(layout));
+  check('the episode title is one line with an ellipsis', layout.titleOneLine, `${layout.titleLines}px tall`);
   check('bottom nav is opaque', layout.tbBg === 'rgb(255, 255, 255)', layout.tbBg);
-  check('toast does not cover the player buttons', !layout.toastOverlaps, JSON.stringify(layout));
+  check('toast does not cover the mini player', !layout.toastOverlaps, JSON.stringify(layout));
   await page.screenshot({ path: `/downloads/podforge-player-${VW}.png` });
 
 
@@ -474,28 +495,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('every feature is a circle of one size in one row', actions.boxes.length === 5 && actions.sizes.length === 1 && actions.inside && actions.labels, JSON.stringify(actions));
   check('the sheet keeps everything inside the viewport', transport.notClipped, JSON.stringify({ clipped: transport.notClipped, offenders: transport.offenders, h: transport.sheetH }));
 
-  /* the same circle component in the row, the mini player and the sheet */
-  const sameComponent = await page.evaluate((rowMetrics) => {
-    const pick = (el) => {
+  /* one circle component, proven from computed style in all three places.
+     Background, border, radius, shadow and the icon's stroke weight must match
+     exactly; only the size may differ. */
+  const pickCircle = () => {
+    const one = (el) => {
+      if (!el) return null;
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       const g = el.querySelector('svg');
       const gr = g ? g.getBoundingClientRect() : null;
-      return { w: Math.round(r.width), bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow, glyph: gr ? Math.round(gr.width) : null, ratio: gr ? +(gr.width / r.width).toFixed(2) : null };
+      return {
+        w: Math.round(r.width), h: Math.round(r.height),
+        bg: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow,
+        border: [cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor].join(' '),
+        token: cs.getPropertyValue('--circle-size').trim(),
+        strokeAttr: g ? g.getAttribute('stroke-width') : null,
+        strokeComputed: g ? getComputedStyle(g).strokeWidth : null,
+        glyph: gr ? Math.round(gr.width) : null,
+        ratio: gr ? +(gr.width / r.width).toFixed(3) : null,
+      };
     };
-    const row = null;
-    const mini = document.querySelector('.pbtn');
-    const sheet = document.getElementById('fpPlay');
-    return { row, mini: mini ? pick(mini) : null, sheet: sheet ? pick(sheet) : null };
-  }, rowCircle);
-  sameComponent.row = rowCircle;
-  const sameFill = sameComponent.row && sameComponent.mini
-    && sameComponent.row.bg === sameComponent.mini.bg
-    && sameComponent.row.radius === sameComponent.mini.radius
-    && sameComponent.row.shadow === sameComponent.mini.shadow;
-  const sameGlyph = sameComponent.row && sameComponent.mini
-    && Math.abs((sameComponent.row.ratio || 0) - (sameComponent.mini.ratio || 0)) < 0.03;
-  check('the row and the mini player are the same circle component', sameFill && sameGlyph, JSON.stringify(sameComponent));
+    return {
+      row: one(document.querySelector('.ep .epplay')),
+      mini: one(document.getElementById('pPlay')),
+      sheet: one(document.getElementById('fpPlay')),
+      miniClose: one(document.getElementById('pClose')),
+      sheetClose: one(document.getElementById('fpClose')),
+    };
+  };
+  const liveCircles = await page.evaluate(pickCircle);
+  const rowLive = { ...rowCircle, ...Object.fromEntries(Object.entries(liveCircles.row || {}).filter(([, v]) => v !== null && v !== '')) };
+  /* the row is off-screen while the sheet is open, so its size comes from the snapshot taken on the show page */
+  rowLive.w = rowCircle.w; rowLive.h = rowCircle.h;
+
+  const STYLE_KEYS = ['bg', 'radius', 'shadow', 'border', 'strokeAttr', 'strokeComputed'];
+  const diff = (a, b) => (a && b ? STYLE_KEYS.filter((k) => String(a[k]) !== String(b[k])).map((k) => `${k}: ${a[k]} vs ${b[k]}`) : ['missing element']);
+  const playDiff = [diff(rowLive, liveCircles.mini), diff(rowLive, liveCircles.sheet), diff(liveCircles.mini, liveCircles.sheet)].flat();
+  const closeDiff = diff(liveCircles.miniClose, liveCircles.sheetClose);
+  const glyphOk = (a, b) => a && b && Math.abs((a.ratio || 0) - (b.ratio || 0)) <= 0.03;
+
+  check('the play circle is identical in the episode row, the mini player and the sheet',
+    playDiff.length === 0 && glyphOk(rowLive, liveCircles.mini) && glyphOk(liveCircles.mini, liveCircles.sheet),
+    JSON.stringify({ row: rowLive, mini: liveCircles.mini, sheet: liveCircles.sheet, differences: playDiff }));
+  check('the close circle is identical in the mini player and the sheet',
+    closeDiff.length === 0 && glyphOk(liveCircles.miniClose, liveCircles.sheetClose),
+    JSON.stringify({ mini: liveCircles.miniClose, sheet: liveCircles.sheetClose, differences: closeDiff }));
+  check('the circles differ only in size', (() => {
+    const ws = [rowLive.w, liveCircles.mini.w, liveCircles.sheet.w];
+    return ws.every((w) => w > 0) && (new Set(ws).size > 1);
+  })(), JSON.stringify([rowLive.w, liveCircles.mini.w, liveCircles.sheet.w]));
+
   check('the volume row is hidden on a phone and only one slider shows',
     transport.volHidden && transport.volDisplay === 'none' && transport.visibleSliders === 1,
     JSON.stringify({ hidden: transport.volHidden, display: transport.volDisplay, sliders: transport.sliders, visible: transport.visibleSliders }));
@@ -538,7 +588,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ['#fpPlay', '--circle-xl'],
       ['#fpClose', '--circle-md'],
       ['#fpHome', '--circle-sm'],
-      ['.pbtn', '--circle-md'],
+      ['#pPlay', '--circle-md'],
+      ['#pClose', '--circle-md'],
     ];
     const padRatio = token('--circle-pad-ratio');
     const out = [];
@@ -556,7 +607,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         margin = Math.min(g.left - r.left, r.right - g.right, g.top - r.top, r.bottom - g.bottom);
       }
       out.push({ sel, tok, want: token(tok), got: Math.round(r.width), round: Math.abs(r.width - r.height) < 1,
-        bg, fillOk: (!/rgba\(0, 0, 0, 0\)/.test(bg) || (bgi && bgi !== 'none')) || sel === '.pbtn' || sel === '.clear',
+        bg, fillOk: (!/rgba\(0, 0, 0, 0\)/.test(bg) || (bgi && bgi !== 'none')) || sel === '.clear',
         glyphInside: margin === null ? true : margin >= r.width * padRatio - 1, margin: margin === null ? null : Math.round(margin) });
     }
     return out;
@@ -583,7 +634,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const cs = getComputedStyle(document.documentElement);
     const token = (n) => parseFloat(cs.getPropertyValue(n));
     const padRatio = token('--circle-pad-ratio');
-    const map = { 'fp-btn': '--circle-lg', 'fp-btn play': '--circle-xl', 'fp-close': '--circle-sm', 'epplay': '--circle-md', 'epdl': '--circle-sm', 'del': '--circle-sm', 'pbtn': '--circle-md', 'clear': '--circle-xs', 'fp-vol-step': '--circle-sm' };
+    const map = { 'fp-btn': '--circle-lg', 'fp-btn play': '--circle-xl', 'fp-close': '--circle-sm', 'epplay': '--circle-md', 'epdl': '--circle-sm', 'del': '--circle-sm', 'pmini-btn': '--circle-md', 'pmini-close': '--circle-md', 'clear': '--circle-xs', 'fp-vol-step': '--circle-sm' };
     const out = [];
     document.querySelectorAll('.row .circ').forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -591,7 +642,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = glyph ? glyph.getBoundingClientRect() : null;
       const margin = g ? Math.min(g.left - r.left, r.right - g.right, g.top - r.top, r.bottom - g.bottom) : null;
       const cls = el.className.split(' ').join(' ');
-      const key = ['fp-btn play', 'fp-btn', 'fp-close', 'epplay', 'epdl', 'del', 'pbtn', 'clear', 'fp-vol-step'].find((k) => cls.includes(k));
+      const key = ['fp-btn play', 'fp-btn', 'fp-close', 'epplay', 'epdl', 'del', 'pmini-btn', 'pmini-close', 'clear', 'fp-vol-step'].find((k) => cls.includes(k));
       const want = key ? token(map[key]) : null;
       const fill = getComputedStyle(el).backgroundColor;
       out.push({ cls: el.className, w: Math.round(r.width), h: Math.round(r.height), want,
@@ -873,6 +924,43 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return { text: document.getElementById('profDownloads').textContent, left, keys: Object.keys(window.__podforge.state.downloads).length };
   });
   check('clearing downloads frees the space', cleared.left === 0 && cleared.keys === 0, `${dlBefore} -> ${cleared.text} (${cleared.left} left)`);
+
+  /* ---- the mini row: taps ---- */
+  const pt = async (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; }, sel);
+  const sheetShown = () => page.evaluate(() => !document.getElementById('fullPlayer').hidden);
+  const miniShown = () => page.evaluate(() => !document.getElementById('player').hidden);
+
+  /* the wipe test above left no episode loaded, so start one before tapping */
+  await page.evaluate(() => { const c = document.querySelector('#topGrid .card, #arGrid .card'); if (c) c.click(); });
+  await sleep(2500);
+  await page.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
+  await sleep(2500);
+  const readyToTap = await page.evaluate(() => ({ mini: !document.getElementById('player').hidden, playing: !document.getElementById('audio').paused }));
+  check('an episode is playing again before the tap checks', readyToTap.mini && readyToTap.playing, JSON.stringify(readyToTap));
+
+  const metaPt = await pt('#pMini .pmeta');
+  await page.mouse.click(metaPt.x, metaPt.y);
+  await sleep(500);
+  check('tapping the mini row opens the sheet', await sheetShown());
+  await page.evaluate(() => document.getElementById('fpClose').click());
+  await sleep(450);
+
+  const playPt = await pt('#pPlay');
+  const pausedBefore = await page.evaluate(() => document.getElementById('audio').paused);
+  await page.mouse.click(playPt.x, playPt.y);
+  await sleep(450);
+  const afterPlay = await page.evaluate(() => ({ sheet: !document.getElementById('fullPlayer').hidden, paused: document.getElementById('audio').paused }));
+  check('the play circle toggles audio and does not open the sheet',
+    !afterPlay.sheet && afterPlay.paused !== pausedBefore, JSON.stringify({ pausedBefore, ...afterPlay }));
+  await page.mouse.click(playPt.x, playPt.y);
+  await sleep(300);
+
+  const closePt = await pt('#pClose');
+  await page.mouse.click(closePt.x, closePt.y);
+  await sleep(450);
+  const afterClose = { sheet: await sheetShown(), mini: await miniShown() };
+  check('the close circle hides the mini player and does not open the sheet',
+    !afterClose.sheet && !afterClose.mini, JSON.stringify(afterClose));
 
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);

@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-13T23:05:21Z';
+window.__podforgeBuild = '2026-12-14T03:57:57Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -966,17 +966,17 @@ $('#seek').addEventListener('change', () => {
   audio.currentTime = (Number($('#seek').value) / 1000) * d;
   seeking = false;
 });
-$('#pPlay').addEventListener('click', togglePlay);
-$('#pBack').addEventListener('click', () => skip(-15));
-$('#pFwd').addEventListener('click', () => skip(30));
-$('#pClose').addEventListener('click', () => {
+/* the mini player's own controls; the row's tap handler is set further down */
+function closeMiniPlayer() {
   audio.pause();
   audio.removeAttribute('src');
   state.current = null;
   player.hidden = true;
   document.body.classList.remove('playing');
   document.documentElement.style.setProperty('--player-h', '0px');
-});
+}
+$('#pBack').addEventListener('click', (ev) => { ev.stopPropagation(); skip(-15); });
+$('#pFwd').addEventListener('click', (ev) => { ev.stopPropagation(); skip(30); });
 
 /* ---------------------------------------------------------------- *
  * Sheets: speed, sleep timer
@@ -1513,9 +1513,11 @@ if (window.matchMedia) {
 $('#frSignup') && $('#frSignup').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); authSheet('signup'); });
 $('#frLater') && $('#frLater').addEventListener('click', () => { localStorage.setItem(PROMPT_KEY, '1'); renderFirstRun(); });
 
-/* tapping the mini bar opens the player screen */
-$('#pArtWrap').addEventListener('click', openFullPlayer);
-$('#player .pmeta').addEventListener('click', openFullPlayer);
+/* tapping anywhere on the mini row opens the sheet; the two controls inside it
+   do their own thing and must not also open it */
+$('#pMini').addEventListener('click', openFullPlayer);
+$('#pPlay').addEventListener('click', (ev) => { ev.stopPropagation(); togglePlay(); });
+$('#pClose').addEventListener('click', (ev) => { ev.stopPropagation(); closeMiniPlayer(); });
 ['timeupdate', 'play', 'pause', 'loadedmetadata', 'ended'].forEach((ev) => {
   audio.addEventListener(ev, () => { if (!fullPlayer.hidden) syncFullPlayer(); });
 });
