@@ -323,6 +323,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       transport: { backLeft: Math.round(bk.left), playLeft: Math.round(pp.left), fwdLeft: Math.round(fw.left),
         playMid: Math.abs((pp.left + pp.right) / 2 - (pl.left + pl.right) / 2) <= 2,
         fwdOnLeft: fw.left < bk.left },
+      labelsInside: feats.every((e) => { const l = e.querySelector('.fp-act-lbl'); if (!l) return false; const lr = l.getBoundingClientRect(); return lr.bottom <= pl.bottom - 3; }),
+      labelClearance: feats.map((e) => { const l = e.querySelector('.fp-act-lbl'); return l ? Math.round(pl.bottom - l.getBoundingClientRect().bottom) : null; }),
       feats: feats.length, featLabels: feats.map((e) => (e.querySelector('.fp-act-lbl') || {}).textContent || ''),
       titleH: Math.round(tr.height), titleClamp: ts.webkitLineClamp, titleOverflow: ts.overflow,
       tbBg: getComputedStyle(document.querySelector('.tabbar')).backgroundColor, toastOverlaps: overlap,
@@ -333,6 +335,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the small player is the whole design in a glass panel', layout.bg === 'rgba(247, 250, 255, 0.78)' && /blur\(36px\)/.test(layout.blur), layout.bg + ' / ' + layout.blur);
   check('the small player stays small, 225 to 248px tall', layout.panelH >= 225 && layout.panelH <= 248, `${layout.panelH}px`);
   check('the panel meets the nav with nothing between them', layout.gap <= 1, `${layout.gap}px gap`);
+  check('every feature label sits clear of the panel edge', layout.labelsInside, JSON.stringify(layout.labelClearance));
   check('the sheet is the same glass material', layout.sheetGlass.bg === layout.bg && layout.sheetGlass.blur === layout.blur, JSON.stringify(layout.sheetGlass));
   check('the vinyl thumbnail sits fully inside the panel', layout.discInside && layout.discW >= 50 && layout.discW <= 64, JSON.stringify({ w: layout.discW, inside: layout.discInside }));
   check('the slim seek line and its two times show in the panel', layout.seekVisible && layout.seekW > 80 && layout.times.every((x) => /\d/.test(x)), JSON.stringify(layout.times));
