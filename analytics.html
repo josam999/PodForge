@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>PodForge — اللي الناس بتدوره</title>
+<style>
+:root{
+  --ink:#0b1b33;--ink2:#3d4f6d;--ink3:#7b8aa5;
+  --blue900:#08203f;--blue800:#0b2f66;--blue700:#0f3f86;--blue600:#1457c0;--blue500:#1e6bef;
+  --blue100:#dbe8ff;--blue50:#eef4ff;--line:#dde6f4;--bg:#f4f7fc;--card:#fff;
+  --shadow:0 10px 26px rgba(12,40,90,.09);--shadow-sm:0 4px 14px rgba(12,40,90,.07);--r:18px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:"Segoe UI","Noto Kufi Arabic","Noto Sans Arabic",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;
+  padding:0 0 calc(28px + env(safe-area-inset-bottom,0px));
+}
+.top{position:sticky;top:0;z-index:5;background:rgba(244,247,252,.92);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);padding:12px 16px}
+.top-in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
+  background:linear-gradient(150deg,var(--blue500),var(--blue700));box-shadow:var(--shadow-sm)}
+.logo svg{width:19px;height:19px;color:#fff}
+.brand-name{font-size:17px;font-weight:800;color:var(--blue900)}
+.brand-sub{font-size:11.5px;color:var(--ink3);margin-top:1px}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--blue700);
+  background:#fff;border:1px solid var(--blue100);border-radius:999px;padding:8px 13px;box-shadow:var(--shadow-sm)}
+.btn:active{transform:scale(.97)}
+.btn.warn{color:#a3260f;border-color:#f6d3cb}
+.btn svg{width:15px;height:15px}
+main{max-width:760px;margin:0 auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px 12px;box-shadow:var(--shadow-sm)}
+.stat b{display:block;font-size:23px;color:var(--blue900);line-height:1.1}
+.stat span{font-size:11.5px;color:var(--ink3);display:block;margin-top:5px}
+h2{font-size:15.5px;color:var(--blue900);margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+h2 .n{font-size:11.5px;font-weight:700;color:var(--blue600);background:var(--blue50);border-radius:999px;padding:3px 9px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-sm);overflow:hidden}
+.row{padding:13px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:11px;cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:active{background:var(--blue50)}
+.q{font-size:14px;font-weight:700;color:var(--blue900);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font-size:11.5px;color:var(--ink3);margin-top:3px}
+.pill{font-size:11px;font-weight:700;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.pill.ok{color:var(--blue700);background:var(--blue50)}
+.pill.zero{color:#a3260f;background:#fdece8}
+.pill.deg{color:#8a5a00;background:#fff4d6}
+.count{font-size:12.5px;font-weight:800;color:var(--blue600);background:var(--blue50);border-radius:999px;padding:5px 10px;min-width:34px;text-align:center}
+.titles{padding:0 14px 13px;display:none}
+.row.open + .titles{display:block}
+.titles ul{margin:6px 0 0;padding:0;list-style:none}
+.titles li{font-size:12.5px;color:var(--ink2);padding:7px 10px;background:var(--blue50);border-radius:11px;margin-top:6px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-hint{font-size:12px;color:#a3260f;background:#fdece8;border-radius:11px;padding:9px 11px;margin-top:8px;line-height:1.5}
+.empty{padding:26px 16px;text-align:center;color:var(--ink3);font-size:13px}
+.chev{width:16px;height:16px;color:var(--ink3);transition:transform .2s}
+.row.open .chev{transform:rotate(180deg)}
+.foot{max-width:760px;margin:18px auto 0;padding:0 16px;font-size:11.5px;color:var(--ink3);line-height:1.7}
+.toast{position:fixed;inset-inline:0;bottom:22px;display:flex;justify-content:center;pointer-events:none;z-index:20}
+.toast span{background:var(--blue900);color:#fff;font-size:12.5px;font-weight:700;border-radius:999px;padding:9px 16px;
+  opacity:0;transform:translateY(8px);transition:.25s}
+.toast.show span{opacity:1;transform:none}
+@media (max-width:420px){.stat b{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg></div>
+    <div><div class="brand-name">PodForge</div><div class="brand-sub">اللي الناس بتدوره</div></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn" id="reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>تحديث</button>
+</div></div>
+
+<main>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>بحث متسجل</span></div>
+    <div class="stat"><b id="sQueries">0</b><span>كلمة مختلفة</span></div>
+    <div class="stat"><b id="sEmpty">0</b><span>رجعت فاضي</span></div>
+  </div>
+
+  <h2>أكثر الكلمات <span class="n" id="topN">0</span></h2>
+  <div class="card" id="topList"><div class="empty">لسه مفيش بحث متسجل.</div></div>
+
+  <h2>رجعت فاضي <span class="n" id="zeroN">0</span></h2>
+  <div class="card" id="zeroList"><div class="empty">مفيش كلمة رجعت فاضي.</div></div>
+
+  <h2>كل الكلمات <span class="n" id="allN">0</span></h2>
+  <div class="card" id="allList"><div class="empty">لسه مفيش بحث متسجل.</div></div>
+
+  <div style="display:flex;gap:10px;margin-top:18px">
+    <button class="btn warn" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>تصفير السجل</button>
+  </div>
+</main>
+
+<div class="foot">
+  السجل فيه الكلمة، عدد النتايج، والوقت بس. مفيش أي حاجة تدل على اللي بحث.
+</div>
+<div class="toast" id="toast"><span></span></div>
+
+<script>
+const API = 'https://podforge-api.josami0001.workers.dev';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function when(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const mins = Math.round((Date.now() - ts) / 60000);
+  if (mins < 1) return 'دلوقتي';
+  if (mins < 60) return 'من ' + mins + ' دقيقة';
+  if (mins < 1440) return 'من ' + Math.round(mins / 60) + ' ساعة';
+  if (mins < 2880) return 'امبارح';
+  const day = d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
+  const time = d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+  return day + ' — ' + time;
+}
+
+function row(e, showTitles) {
+  const deg = e.d ? '<span class="pill deg">مزوّم</span>' : '';
+  const zero = e.empty ? '<span class="pill zero">فاضي ' + e.empty + '</span>' : '<span class="pill ok">' + e.searches + ' بحث</span>';
+  const titles = (e.titles || []);
+  const body = showTitles && titles.length
+    ? '<div class="titles"><ul>' + titles.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></div>'
+    : '';
+  const hint = showTitles && e.empty
+    ? '<div class="titles"><div class="empty-hint">الكلمة دي رجعت فاضي ' + e.empty + ' مرة. لو المفروض يظهر عليها بودكاست، دوّر عليه وضيفه باللينك بتاعه.</div></div>'
+    : '';
+  return '<div class="row" data-q="' + esc(e.q) + '">'
+    + '<div style="flex:1;min-width:0"><div class="q">' + esc(e.q) + '</div>'
+    + '<div class="meta">آخر بحث ' + when(e.last) + '</div></div>'
+    + zero + deg
+    + '<span class="count">' + e.n + '</span>'
+    + '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>'
+    + '</div>' + body + hint;
+}
+
+function aggregate(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const e = by.get(r.q) || { q: r.q, searches: 0, empty: 0, last: 0, n: 0, d: '', titles: [] };
+    e.searches += 1;
+    if (!r.n) e.empty += 1;
+    if ((r.t || 0) >= e.last) {
+      e.last = r.t || 0;
+      e.n = r.n || 0;
+      e.d = r.d || '';
+      e.titles = r.r || [];
+    }
+    by.set(r.q, e);
+  }
+  return [...by.values()];
+}
+
+async function load() {
+  let data = { rows: [] };
+  try {
+    const res = await fetch(API + '/api/searchlog?limit=500', { cache: 'no-store' });
+    data = await res.json();
+  } catch (e) {
+    $('#topList').innerHTML = '<div class="empty">مش قادر أجيب السجل دلوقتي. جرّب تحديث.</div>';
+    return;
+  }
+  const rows = data.rows || [];
+  const list = aggregate(rows);
+  $('#sTotal').textContent = rows.length;
+  $('#sQueries').textContent = list.length;
+  $('#sEmpty').textContent = rows.filter((r) => !r.n).length;
+
+  const top = [...list].sort((a, b) => b.searches - a.searches || b.last - a.last).slice(0, 12);
+  const zero = list.filter((e) => e.empty).sort((a, b) => b.empty - a.empty || b.last - a.last);
+  const all = [...list].sort((a, b) => b.last - a.last);
+
+  $('#topN').textContent = top.length;
+  $('#zeroN').textContent = zero.length;
+  $('#allN').textContent = all.length;
+  $('#topList').innerHTML = top.length ? top.map((e) => row(e, true)).join('') : '<div class="empty">لسه مفيش بحث متسجل.</div>';
+  $('#zeroList').innerHTML = zero.length ? zero.map((e) => row(e, true)).join('') : '<div class="empty">مفيش كلمة رجعت فاضي.</div>';
+  $('#allList').innerHTML = all.length ? all.map((e) => row(e, true)).join('') : '<div class="empty">لسه مفيش بحث متسجل.</div>';
+
+  for (const el of document.querySelectorAll('.row')) {
+    el.addEventListener('click', () => el.classList.toggle('open'));
+  }
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.querySelector('span').textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+$('#reload').addEventListener('click', load);
+$('#reset').addEventListener('click', async () => {
+  if (!confirm('هتمسح كل السجل؟ مفيش رجوع بعد كده.')) return;
+  $('#reset').disabled = true;
+  try {
+    const res = await fetch(API + '/api/searchlog/reset', { method: 'POST', headers: { 'X-PodForge-Analytics': '1' } });
+    const out = await res.json();
+    if (out.ok) {
+      toast('اتمسح ' + out.deleted + ' سطر');
+      await load();
+    } else {
+      toast('مقدرتش أمسح');
+    }
+  } catch (e) {
+    toast('مقدرتش أمسح');
+  }
+  $('#reset').disabled = false;
+});
+
+load();
+</script>
+</body>
+</html>
