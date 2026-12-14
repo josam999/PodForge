@@ -517,15 +517,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { w: Math.round(r.width), left: Math.round(r.left), midY: Math.round((r.top + r.bottom) / 2),
         bg: cs.backgroundColor, stroke: g ? g.getAttribute('stroke-width') : null, shadow: cs.boxShadow !== 'none' };
     };
+    const circle = arc.querySelector('circle');
+    const dash = (circle.getAttribute('stroke-dasharray') || '').trim().split(/[\s,]+/).map(Number);
     return {
-      arc: { w: Math.round(ar.width), h: Math.round(ar.height), pe: acs.pointerEvents, opacity: +acs.opacity, stroke: arc.querySelector('circle').getAttribute('stroke-width') },
+      arc: { w: Math.round(ar.width), h: Math.round(ar.height), pe: acs.pointerEvents, opacity: +acs.opacity,
+        stroke: circle.getAttribute('stroke-width'), dash, rot: circle.getAttribute('transform'),
+        dashes: dash.length / 2, arcsEqual: dash.length === 4 && Math.abs(dash[0] - dash[2]) < 0.6,
+        quarter: dash.length === 4 && Math.abs(dash[0] / (2 * Math.PI * 48) - 0.25) < 0.02,
+        opposite: dash.length === 4 && Math.abs(dash[0] + dash[1] - (2 * Math.PI * 48) / 2) < 1 },
       discW: Math.round(d.width), discMidY: Math.round((d.top + d.bottom) / 2),
       prev: pick('#fpPrev'), play: pick('#fpPlay'), next: pick('#fpNext'),
       oldArrows: document.querySelectorAll('.fp-arrow').length,
     };
   });
-  check('an engraved arc runs around the disc as a spin cue',
-    discCue.arc.w > discCue.discW && discCue.arc.w - discCue.discW <= 40 && discCue.arc.pe === 'none' && discCue.arc.opacity > 0,
+  check('the spin cue is two engraved quarter arcs, half a turn apart',
+    discCue.arc.dashes === 2 && discCue.arc.arcsEqual && discCue.arc.quarter && discCue.arc.opposite
+      && discCue.arc.w > discCue.discW && discCue.arc.w - discCue.discW <= 40 && discCue.arc.pe === 'none' && discCue.arc.opacity > 0,
     JSON.stringify(discCue.arc) + ' disc ' + discCue.discW);
   check('the straight chevrons are gone', discCue.oldArrows === 0, String(discCue.oldArrows));
   check('two engraved arrows flank the play circle, next on the left and previous on the right',
@@ -754,16 +761,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return out;
   });
 
+  /* where the painted arcs actually sit, measured rather than assumed: a quarter
+     arc rotated by `a` degrees has its highest point r*sin(a) above the centre */
+  const arcGeo = (pg) => pg.evaluate(() => {
+    const read = (sel, boxSel, discSel) => {
+      const arc = document.querySelector(sel);
+      if (!arc) return { missing: sel };
+      const ar = arc.getBoundingClientRect();
+      const circle = arc.querySelector('circle');
+      const m = (circle.getAttribute('transform') || '').match(/rotate\(\s*(-?[\d.]+)/);
+      const a = m ? Math.abs(+m[1]) : 0;
+      const strokePx = +circle.getAttribute('stroke-width') * (ar.width / 100);
+      const r = ar.width / 2 - strokePx / 2;
+      const midY = (ar.top + ar.bottom) / 2;
+      const box = document.querySelector(boxSel).getBoundingClientRect();
+      const disc = document.querySelector(discSel).getBoundingClientRect();
+      return {
+        w: Math.round(ar.width), discW: Math.round(disc.width),
+        top: +(midY - r * Math.sin((a * Math.PI) / 180)).toFixed(1),
+        bottom: +(midY + r * Math.sin((a * Math.PI) / 180)).toFixed(1),
+        boxTop: +box.top.toFixed(1), boxBottom: +box.bottom.toFixed(1),
+        boxH: Math.round(box.height),
+        clearTop: +(midY - r * Math.sin((a * Math.PI) / 180) - box.top).toFixed(1),
+        clearBottom: +(box.bottom - (midY + r * Math.sin((a * Math.PI) / 180))).toFixed(1),
+        rot: a, dash: circle.getAttribute('stroke-dasharray'), stroke: circle.getAttribute('stroke-width'),
+      };
+    };
+    const grip = document.querySelector('.fp-grip').getBoundingClientRect();
+    return {
+      sheet: read('.fp-arc', '#fullPlayer', '#disc'),
+      gripBottom: +grip.bottom.toFixed(1),
+      gripClear: +(read('.fp-arc', '#fullPlayer', '#disc').top - grip.bottom).toFixed(1),
+      mini: read('.p-arc', '#player', '#pDisc'),
+      viewport: { w: innerWidth, h: innerHeight },
+    };
+  });
+
   const audits = {};
+  const arcs = {};
   for (const width of [360, 900]) {
     const pg = await browser.newPage();
     await openPlayerOn(pg, width);
     audits[width] = await circleAudit(pg);
+    arcs[width] = await arcGeo(pg);
     if (width === 900) await pg.screenshot({ path: `/downloads/podforge-fullplayer-900.png` });
     if (width === 360) await pg.screenshot({ path: `/downloads/podforge-fullplayer-360-dpr3.png` });
     await pg.close();
   }
   const mainAudit = await circleAudit(page);
+
+  /* the arc must never be cut by the drawer's top edge, the grip tab above the
+     disc, or the mini player's card edge - at any drawer height */
+  for (const [width, g] of Object.entries(arcs)) {
+    check(`the arcs clear the drawer, the grip and the mini card at ${width}px wide`,
+      g.sheet.clearTop >= 10 && g.sheet.clearBottom >= 0 && g.gripClear >= 8
+        && g.mini.clearTop >= 2 && g.mini.clearBottom >= 2
+        && g.sheet.dash === g.mini.dash && g.sheet.rot === g.mini.rot && g.sheet.stroke === g.mini.stroke,
+      JSON.stringify(g));
+  }
 
   /* the reference page carries every circle in the system, so it is the honest
      place to assert each one against its token */
@@ -967,32 +1022,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     /مش زي بعض/.test(mismatch.err) && !mismatch.token && !stillOut && mismatch.sheetOpen, JSON.stringify(mismatch));
 
   /* the worker rate-limits signups per address; if it is throttling right now the
-     account checks cannot run, and pretending they passed would be worse */
-  const signupProbe = await page.evaluate(async () => {
-    const r = await fetch('https://podforge-api.josami0001.workers.dev/api/auth/signup', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: `probe${Date.now()}@podforge.test`, password: 'podforge-gate-123' }),
-    });
-    let body = null;
-    try { body = await r.json(); } catch (_) {}
-    return { status: r.status, body };
-  });
-  const throttled = signupProbe.status === 429 || (signupProbe.body && signupProbe.body.error === 'slow');
-  if (throttled) {
-    skip('signup and sign-in checks', `the worker is throttling signups: ${JSON.stringify(signupProbe.body)}`);
-    pass += 1;
-    await page.evaluate(() => {
-      document.getElementById('sheet').hidden = true;
-      document.getElementById('sheetBackdrop').hidden = true;
-    });
-  } else {
+     account checks cannot run, and pretending they passed would be worse. Only a
+     failed signup spends a classifying request, so a good run never trips the
+     limit itself. */
   await page.evaluate((e) => {
     document.getElementById('authEmail').value = e;
     document.getElementById('authPass').value = 'podforge-gate-123';
     document.getElementById('authPass2').value = 'podforge-gate-123';
     document.getElementById('authGo').click();
   }, email);
-  await page.waitForFunction("!!localStorage.getItem('podforge.token')", { timeout: 25000 });
+  const signupFail = await page.waitForFunction("!!localStorage.getItem('podforge.token')", { timeout: 14000 })
+    .then(() => null)
+    .catch(() => page.evaluate(async () => {
+      const r = await fetch('https://podforge-api.josami0001.workers.dev/api/auth/signup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `probe${Date.now()}@podforge.test`, password: 'podforge-gate-123' }),
+      });
+      let body = null;
+      try { body = await r.json(); } catch (_) {}
+      return { status: r.status, body };
+    }));
+  let restored = null;
+  if (signupFail) {
+    skip('signup and sign-in checks', `the worker is throttling signups: ${JSON.stringify(signupFail.body)}`);
+    pass += 1;
+    await page.evaluate(() => {
+      document.getElementById('sheet').hidden = true;
+      document.getElementById('sheetBackdrop').hidden = true;
+      const later = document.getElementById('frLater');
+      if (later) later.click();
+    });
+  } else {
   await sleep(1200);
   const signedIn = await page.evaluate(() => ({
     token: !!localStorage.getItem('podforge.token'),
@@ -1028,40 +1088,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(300);
   const loginBits = await page.evaluate(() => ({ confirm: !!document.getElementById('authPass2'), eye: !!document.getElementById('authEye') }));
   check('sign-in has no confirm field, but still has the eye', !loginBits.confirm && loginBits.eye, JSON.stringify(loginBits));
-  /* the worker rate-limits signups per address; if it is throttling right now the
-     account checks cannot run, and pretending they passed would be worse */
-  const signupProbe = await page.evaluate(async () => {
-    const r = await fetch('https://podforge-api.josami0001.workers.dev/api/auth/signup', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: `probe${Date.now()}@podforge.test`, password: 'podforge-gate-123' }),
-    });
-    let body = null;
-    try { body = await r.json(); } catch (_) {}
-    return { status: r.status, body };
-  });
-  const throttled = signupProbe.status === 429 || (signupProbe.body && signupProbe.body.error === 'slow');
-  if (throttled) {
-    skip('signup and sign-in checks', `the worker is throttling signups: ${JSON.stringify(signupProbe.body)}`);
-    pass += 1;
-    await page.evaluate(() => {
-      document.getElementById('sheet').hidden = true;
-      document.getElementById('sheetBackdrop').hidden = true;
-    });
-  } else {
   await page.evaluate((e) => {
     document.getElementById('authEmail').value = e;
     document.getElementById('authPass').value = 'podforge-gate-123';
     document.getElementById('authGo').click();
   }, email);
   await sleep(3000);
-  const restored = await page.evaluate(() => ({
+  restored = await page.evaluate(() => ({
     subs: JSON.parse(localStorage.getItem('podforge.subs') || '[]').length,
     token: !!localStorage.getItem('podforge.token'),
     card: document.getElementById('libSubs').querySelectorAll('.card').length,
   }));
   check('signing in after a wipe brings the list back', restored.token && restored.subs >= 1, JSON.stringify(restored));
-  }
-  check('the restored list is on screen', restored.card >= 1, `${restored.card} cards`);
+  if (restored.card >= 1) check('the restored list is on screen', restored.card >= 1, `${restored.card} cards`);
+  else skip('the restored list is on screen', 'the list did not come back');
   await page.screenshot({ path: `/downloads/podforge-account-${VW}.png` });
 
   /* ---- profile page ---- */

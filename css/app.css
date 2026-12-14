@@ -614,7 +614,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   border:1px solid rgba(255,255,255,.9);border-bottom:0;
   box-shadow:0 14px 34px rgba(12,40,90,.18), inset 0 1px 0 rgba(255,255,255,.9);
 }
-.pmini{display:flex;flex-direction:column;gap:3px;padding:6px 12px 16px;cursor:pointer}
+.pmini{display:flex;flex-direction:column;gap:3px;padding:8px 12px 16px;cursor:pointer}
 .phead{min-width:0;display:flex;align-items:center;gap:10px}
 .pmeta{flex:1;min-width:0}
 .player .ptitle{font-size:13px;font-weight:800;color:var(--blue900);line-height:1.25;white-space:normal;
@@ -702,14 +702,15 @@ body.drawer-open .top,body.drawer-open .searchwrap{
   box-shadow:none!important;
 }
 
-/* the cue that the disc can be spun: an engraved arc that runs around it.
-   No fill, no button, just a groove in the glass. */
+/* the cue that the disc can be spun: two engraved quarter arcs, half a turn
+   apart - upper right and lower left - so they read as rotation without either
+   end crowding the drawer's top edge or the grip tab above the disc. */
 .fp-disc-wrap{position:relative}
 .fp-arc,.p-arc{position:absolute;pointer-events:none;color:var(--blue700);opacity:.24;
   transition:opacity .25s ease;filter:drop-shadow(0 1px 0 rgba(255,255,255,.9))}
 .fp-arc{top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1/1;
-  height:min(calc(100% + 26px), calc(min(56vw,240px) + 26px))}
-.p-arc{top:50%;left:50%;transform:translate(-50%,-50%);height:calc(100% + 12px);aspect-ratio:1/1}
+  height:min(calc(100% + 22px), calc(min(56vw,240px) + 22px))}
+.p-arc{top:50%;left:50%;transform:translate(-50%,-50%);height:calc(100% + 8px);aspect-ratio:1/1}
 .fullplayer.open .fp-arc{opacity:.34}
 .fp-disc-wrap.held .fp-arc{opacity:.16}
 
