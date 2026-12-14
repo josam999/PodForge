@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T17:19:25Z';
+window.__podforgeBuild = '2026-12-14T17:22:33Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -576,6 +576,13 @@ async function episodesDirect(q) {
 /* A person's name should read as a person, not as a stray episode list: the
    name, how many episodes they appear in, how many shows, then the shows, then
    the episodes. Only for multi-word queries, so "بودكست" never grows a person. */
+function arCount(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
 function renderPersonBlock(q, eps) {
   let wrap = document.getElementById('personWrap');
   const terms = String(q || '').trim().split(/\s+/).filter(Boolean);
@@ -610,7 +617,7 @@ function renderPersonBlock(q, eps) {
   const meta = document.createElement('div');
   meta.style.cssText = 'min-width:0';
   meta.innerHTML = `<div style="font-size:16px;font-weight:800;color:var(--blue900)">${esc(q)}</div>`
-    + `<div style="font-size:12px;color:var(--ink3);margin-top:3px">ظهر في ${eps.length} حلقة · في ${shows.length} برنامج</div>`;
+    + `<div style="font-size:12px;color:var(--ink3);margin-top:3px">ظهر في ${arCount(eps.length, 'حلقة واحدة', 'حلقتين', 'حلقات', 'حلقة')} · في ${arCount(shows.length, 'برنامج واحد', 'برنامجين', 'برامج', 'برنامج')}</div>`;
   head.appendChild(av);
   head.appendChild(meta);
   card.appendChild(head);
@@ -668,7 +675,8 @@ function finishSearch(q, shown, local) {
   const total = shown.length;
   const asRows = total > 0 && total <= 2;
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
-  $('#resultsEmpty').hidden = total > 0;
+  const personShown = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
+  $('#resultsEmpty').hidden = total > 0 || personShown;
   $('#resultsEmpty').textContent = state.searchDegraded
     ? 'مفيش نتايج في الدليل، وبحث أبل واقع دلوقتي. جرّب كلمة تانية أو بعد شوية.'
     : 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
