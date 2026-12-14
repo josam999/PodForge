@@ -901,6 +901,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }, rate);
     await sleep(350);
   }
+  /* The rotation only means something while the element is really playing: a
+     dead episode now stops the disc on purpose. Make sure it runs first. */
+  if (await page.evaluate(() => document.getElementById('fullPlayer').hidden)) {
+    await page.evaluate(() => document.getElementById('pMini').click());
+    await sleep(700);
+  }
+  if (await page.evaluate(() => document.getElementById('audio').paused)) {
+    await page.click('#fpPlay');
+    await sleep(1800);
+  }
   await setRate(1);
   const rate1x = await discRate();
   check('the disc turns once every 4 seconds at 1x', rate1x > 70 && rate1x < 110, `${rate1x.toFixed(0)} deg/s`);
@@ -908,6 +918,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rate2x = await discRate();
   check('the disc turns faster with the playback rate', rate2x > rate1x * 1.6 && rate2x < rate1x * 2.4, `${rate1x.toFixed(0)} -> ${rate2x.toFixed(0)} deg/s at 2x`);
   await setRate(1);
+  if (await page.evaluate(() => document.getElementById('fullPlayer').hidden)) {
+    await page.evaluate(() => document.getElementById('pMini').click());
+    await sleep(700);
+  }
   await page.click('#fpPlay');
   await sleep(200);
   const held1 = await discAngle();
