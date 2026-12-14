@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T05:10:25Z';
+window.__podforgeBuild = '2026-12-14T05:15:17Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1386,6 +1386,7 @@ function openFullPlayer() {
   fullPlayer.style.transform = '';
   fullPlayer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
+  fxCtx();
   requestAnimationFrame(() => { fullPlayer.classList.add('open'); fpDim.classList.add('on'); });
 }
 
@@ -1398,7 +1399,8 @@ function closeFullPlayer() {
     if (!fullPlayer.classList.contains('open')) {
       fullPlayer.hidden = true;
       fpDim.hidden = true;
-      document.body.classList.remove('drawer-open');
+          document.body.classList.remove('drawer-open');
+      fxStop(0.18);
     }
   }, 300);
 }
@@ -1433,20 +1435,125 @@ const endDrawerDrag = (ev) => {
 fullPlayer.addEventListener('pointerup', endDrawerDrag);
 fullPlayer.addEventListener('pointercancel', endDrawerDrag);
 
+/* ---- the record sound ----
+   Synthesised on the fly: filtered noise plus a sparse crackle layer. Nothing is
+   downloaded, nothing has a licence. It only sounds while he is actually moving
+   the disc, it starts inside the gesture so autoplay policy is happy, and the
+   episode audio's own volume is never touched. */
+const FX = {
+  ctx: null, master: null, noise: null, noiseGain: null, filter: null, crackle: null,
+  muted: localStorage.getItem('podforge.fxMuted') === '1',
+  running: false,
+};
+function fxCtx() {
+  if (FX.ctx) return FX.ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  const ctx = new AC();
+  FX.ctx = ctx;
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+  FX.master = master;
+  const len = Math.floor(ctx.sampleRate * 1.4);
+  const noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i += 1) nd[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuf;
+  noise.loop = true;
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'bandpass';
+  filt.frequency.value = 900;
+  filt.Q.value = 0.8;
+  const ng = ctx.createGain();
+  ng.gain.value = 0;
+  noise.connect(filt); filt.connect(ng); ng.connect(master);
+  const crackBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const cd = crackBuf.getChannelData(0);
+  for (let i = 0; i < len; i += 1) cd[i] = Math.random() < 0.0012 ? (Math.random() * 2 - 1) * 0.85 : 0;
+  const crack = ctx.createBufferSource();
+  crack.buffer = crackBuf;
+  crack.loop = true;
+  const cg = ctx.createGain();
+  cg.gain.value = 0.35;
+  crack.connect(cg); cg.connect(master);
+  noise.start(); crack.start();
+  FX.noise = noise; FX.filter = filt; FX.noiseGain = ng; FX.crackle = crack;
+  window.__podforgeFx = FX;
+  return ctx;
+}
+function fxArm() {
+  if (FX.muted) return;
+  const ctx = fxCtx();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  FX.running = true;
+}
+function fxScrub(speed) {
+  if (!FX.running || FX.muted || !FX.ctx) return;
+  const t = FX.ctx.currentTime;
+  const k = Math.max(0, Math.min(1, speed / 1.4));
+  FX.noise.playbackRate.setTargetAtTime(0.55 + k * 2.4, t, 0.04);
+  FX.filter.frequency.setTargetAtTime(420 + k * 2400, t, 0.06);
+  FX.noiseGain.gain.setTargetAtTime(0.03 + k * 0.14, t, 0.06);
+  FX.master.gain.setTargetAtTime(0.85, t, 0.05);
+}
+function fxBrake() {
+  if (!FX.running || FX.muted || !FX.ctx) return;
+  const t = FX.ctx.currentTime;
+  FX.master.gain.setTargetAtTime(0.7, t, 0.12);
+  FX.noise.playbackRate.setTargetAtTime(0.06, t, 0.22);
+  FX.filter.frequency.setTargetAtTime(180, t, 0.24);
+  FX.noiseGain.gain.setTargetAtTime(0.015, t, 0.24);
+}
+function fxSpinUp() {
+  if (!FX.running || FX.muted || !FX.ctx) { fxStop(0.1); return; }
+  const t = FX.ctx.currentTime;
+  FX.master.gain.setTargetAtTime(0.55, t, 0.06);
+  FX.noise.playbackRate.setTargetAtTime(1.35, t, 0.07);
+  FX.filter.frequency.setTargetAtTime(1500, t, 0.09);
+  FX.noiseGain.gain.setTargetAtTime(0.1, t, 0.07);
+  setTimeout(() => fxStop(0.3), 260);
+}
+function fxStop(fade = 0.14) {
+  if (!FX.ctx) { FX.running = false; return; }
+  FX.master.gain.setTargetAtTime(0, FX.ctx.currentTime, Math.max(0.01, fade / 3));
+  FX.running = false;
+}
+
 /* ---- the disc is the control ----
    Horizontal drag scrubs (left is forward, the way the RTL seek line runs),
-   press and hold stops playback while the finger is down, a tap toggles. The
-   axis is locked after a few pixels, so a drag never scrubs and closes at once. */
+   press and hold stops playback while the finger is down, a tap toggles. Moves
+   are coalesced into one rAF, the geometry is measured once on pointerdown, and
+   only transform and the slider's value are written per frame. */
 const fpDiscWrap = $('#fpDiscWrap');
 const discTurn = $('#discTurn');
 let discScrubDeg = 0;
 let dg = null;
+let dgRaf = 0;
+let dgPending = null;
 
-function scrubPreview(target) {
-  const dur = audio.duration || 0;
-  if (!dur) return;
-  $('#fpCur').textContent = fmtTime(target);
-  $('#fpSeek').value = String(Math.round((target / dur) * 1000));
+function applyDiscFrame() {
+  dgRaf = 0;
+  if (!dg || !dgPending) return;
+  const { dx, t } = dgPending;
+  dgPending = null;
+  const delta = (-dx / dg.span) * dg.reach;
+  dg.target = Math.min(dg.dur, Math.max(0, dg.base + delta));
+  discScrubDeg = dg.deg0 + -dx * 0.9;
+  discTurn.style.transform = `rotate(${discScrubDeg}deg)`;
+  const ratio = dg.dur ? dg.target / dg.dur : 0;
+  $('#fpSeek').value = String(Math.round(ratio * 1000));
+  if (t - dg.lastLabel >= 80) {
+    dg.lastLabel = t;
+    $('#fpCur').textContent = fmtTime(dg.target);
+  }
+  const dt = Math.max(8, t - dg.lastT);
+  const speed = Math.abs(dx - dg.lastDx) / dt;
+  dg.lastT = t;
+  dg.lastDx = dx;
+  fxScrub(speed);
 }
 
 fpDiscWrap.addEventListener('pointerdown', (ev) => {
@@ -1454,23 +1561,27 @@ fpDiscWrap.addEventListener('pointerdown', (ev) => {
   if (!c) return;
   ev.stopPropagation();
   try { fpDiscWrap.setPointerCapture(ev.pointerId); } catch (_) {}
-  state.scrubbing = true;
+  const rect = fpDiscWrap.getBoundingClientRect();
   dg = {
     id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, axis: null, moved: false,
     live: !!c.live, dur: audio.duration || 0, base: audio.currentTime, target: audio.currentTime,
-    wasPlaying: !audio.paused && !audio.ended, held: false, pausedByHold: false, timer: 0,
+    span: Math.max(120, rect.width), reach: Math.min(audio.duration || 0, 600),
+    deg0: discScrubDeg, lastT: performance.now(), lastDx: 0, lastLabel: 0,
+    pausedByHold: false, held: false, timer: 0,
   };
+  state.scrubbing = true;
+  fxArm();
   dg.timer = setTimeout(() => {
     if (!dg || dg.moved || dg.live) return;
     dg.held = true;
     fpDiscWrap.classList.add('pressed');
+    fxBrake();
     if (!audio.paused) { dg.pausedByHold = true; audio.pause(); syncDisc(false); paintPlayState(false); }
   }, 320);
 });
 
 fpDiscWrap.addEventListener('pointermove', (ev) => {
   if (!dg || ev.pointerId !== dg.id) return;
-  ev.stopPropagation();
   const dx = ev.clientX - dg.x0;
   const dy = ev.clientY - dg.y0;
   if (!dg.axis) {
@@ -1480,37 +1591,56 @@ fpDiscWrap.addEventListener('pointermove', (ev) => {
   }
   if (dg.axis !== 'x' || dg.live || !dg.dur) return;
   ev.preventDefault();
-  const span = Math.max(120, fpDiscWrap.getBoundingClientRect().width);
-  const reach = Math.min(dg.dur, 600);
-  const delta = (-dx / span) * reach;
-  dg.target = Math.min(dg.dur, Math.max(0, dg.base + delta));
-  discScrubDeg += -dx * 0.9;
-  discTurn.style.transform = `rotate(${discScrubDeg}deg)`;
-  scrubPreview(dg.target);
-});
+  dgPending = { dx, t: performance.now() };
+  if (!dgRaf) dgRaf = requestAnimationFrame(applyDiscFrame);
+}, { passive: false });
 
 const endDisc = (ev) => {
   if (!dg || (ev && ev.pointerId !== dg.id)) return;
   clearTimeout(dg.timer);
+  if (dgRaf) { cancelAnimationFrame(dgRaf); dgRaf = 0; }
+  if (dgPending) applyDiscFrame();
   const g = dg;
   dg = null;
   state.scrubbing = false;
   try { fpDiscWrap.releasePointerCapture(g.id); } catch (_) {}
   fpDiscWrap.classList.remove('pressed');
   if (g.held) {
+    fxSpinUp();
     if (g.pausedByHold) { audio.play().catch(() => {}); syncDisc(true); paintPlayState(true); }
     return;
   }
   if (g.axis === 'x' && g.dur) {
+    fxSpinUp();
     audio.currentTime = g.target;
     syncFullPlayer();
     updatePlayer();
     return;
   }
+  fxStop(0.08);
   if (!g.moved && !g.axis) togglePlay();
 };
 fpDiscWrap.addEventListener('pointerup', endDisc);
 fpDiscWrap.addEventListener('pointercancel', endDisc);
+
+/* the mute switch: one control, remembered */
+function paintMute() {
+  const b = $('#fpMute');
+  if (!b) return;
+  b.classList.toggle('off', FX.muted);
+  b.setAttribute('aria-pressed', String(!FX.muted));
+  b.innerHTML = FX.muted
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="M16.5 9.5 21 14.5M21 9.5l-4.5 5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6"/><path d="M18.6 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>';
+}
+paintMute();
+$('#fpMute').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  FX.muted = !FX.muted;
+  localStorage.setItem('podforge.fxMuted', FX.muted ? '1' : '0');
+  if (FX.muted) fxStop(0.1);
+  paintMute();
+});
 
 /* The disc turns on the compositor: one Web Animation on transform only, linear,
    so a speed change or a pause never restarts it and nothing repaints per frame.

@@ -445,11 +445,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       small: side(document.getElementById('pDisc'), document.getElementById('player')),
       sheet: side(document.getElementById('disc'), document.getElementById('fullPlayer')),
       smallMid: Math.round((document.getElementById('pDisc').getBoundingClientRect().left + document.getElementById('pDisc').getBoundingClientRect().right) / 2),
+      sheetCentre: (() => { const d = document.getElementById('disc').getBoundingClientRect(); const b = document.getElementById('fullPlayer').getBoundingClientRect(); return Math.abs((d.left + d.right) / 2 - (b.left + b.right) / 2); })(),
       panelMid: Math.round((document.getElementById('player').getBoundingClientRect().left + document.getElementById('player').getBoundingClientRect().right) / 2),
     };
   });
-  check('the vinyl sits on the right in the small player and in the sheet',
-    discSide.small === 'right' && discSide.sheet === 'right', JSON.stringify(discSide));
+  check('the vinyl sits on the right in the small player and centred in the drawer',
+    discSide.small === 'right' && discSide.sheetCentre <= 2, JSON.stringify(discSide));
 
   const fp = await page.evaluate(() => ({
     open: document.getElementById('fullPlayer').classList.contains('open'),
@@ -478,6 +479,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         seekBeforeTransport: box('fpPlay').top >= box('fpSeek').bottom - 2,
         transportBeforeFeatures: box('fpTimer').top >= box('fpPlay').bottom - 2 },
       discW: Math.round(box('disc').width),
+      mute: !!document.getElementById('fpMute') && document.getElementById('fpMute').getBoundingClientRect().width >= 30,
       navHidden: getComputedStyle(document.querySelector('.tabbar')).visibility === 'hidden'
         && getComputedStyle(document.getElementById('player')).visibility === 'hidden',
     };
@@ -491,6 +493,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the drawer stacks disc, title, seek, transport, features in that order',
     Object.values(drawer.order).every(Boolean), JSON.stringify(drawer.order));
   check('the disc is the big element in the drawer', drawer.discW >= 170, `${drawer.discW}px`);
+  check('the drawer carries a mute switch for the record sound', drawer.mute, String(drawer.mute));
   check('the nav and the small player stay hidden behind the drawer', drawer.navHidden, String(drawer.navHidden));
 
   /* the skip is one number, shown the same in both views and moving the time the same way */
@@ -1082,21 +1085,49 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const discPt = await page.evaluate(() => { const r = document.getElementById('fpDiscWrap').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; });
   await page.evaluate(() => { document.getElementById('audio').currentTime = 30; });
 
+  /* a synthetic drag of 34 moves, with the frame times sampled in the page */
+  await page.evaluate(() => {
+    window.__frames = [];
+    let last = performance.now();
+    const tick = () => {
+      const n = performance.now();
+      window.__frames.push(n - last);
+      last = n;
+      window.__frameId = requestAnimationFrame(tick);
+    };
+    window.__frameId = requestAnimationFrame(tick);
+  });
   await page.mouse.move(discPt.x, discPt.y);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i += 1) { await page.mouse.move(discPt.x - i * 12, discPt.y); await sleep(16); }
+  for (let i = 1; i <= 34; i += 1) { await page.mouse.move(discPt.x - i * 4, discPt.y); await sleep(9); }
+  const frames = await page.evaluate(() => {
+    cancelAnimationFrame(window.__frameId);
+    const f = window.__frames.slice(2);
+    const sorted = [...f].sort((a, b) => a - b);
+    return { n: f.length, median: +sorted[Math.floor(sorted.length / 2)].toFixed(1), worst: +Math.max(...f).toFixed(1) };
+  });
   const during = await page.evaluate(() => ({
     time: document.getElementById('audio').currentTime,
     label: document.getElementById('fpCur').textContent,
     open: !document.getElementById('fullPlayer').hidden,
     rotated: getComputedStyle(document.getElementById('discTurn')).transform,
+    fxRunning: !!(window.__podforgeFx && window.__podforgeFx.running),
+    ctxState: window.__podforgeFx && window.__podforgeFx.ctx ? window.__podforgeFx.ctx.state : null,
+    moves: 34,
   }));
   await page.mouse.up();
   await sleep(350);
+  check('a 34-move drag never drops a frame over 32ms',
+    frames.n >= 20 && frames.worst <= 32,
+    JSON.stringify(frames));
+  check('the record sound arms on the gesture only', during.fxRunning === true && during.ctxState === 'running',
+    JSON.stringify({ fxRunning: during.fxRunning, ctxState: during.ctxState }));
   const afterDrag = await page.evaluate(() => document.getElementById('audio').currentTime);
   check('dragging the disc scrubs: the time moves on release, not during the drag',
     drawerOpen && during.open && Math.abs(during.time - 30) < 2 && afterDrag > 40,
     JSON.stringify({ during: { ...during, time: Math.round(during.time) }, afterDrag: Math.round(afterDrag) }));
+  const afterSound = await page.evaluate(() => ({ running: !!(window.__podforgeFx && window.__podforgeFx.running), gain: window.__podforgeFx ? window.__podforgeFx.master.gain.value : null }));
+  check('the record sound stops when the finger lifts', afterSound.running === false, JSON.stringify(afterSound));
   check('the disc turns as it scrubs and the times follow live',
     during.rotated !== 'none' && during.label !== '0:30', JSON.stringify({ rotated: during.rotated, label: during.label }));
 

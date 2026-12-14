@@ -668,7 +668,9 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-grab{position:relative;display:flex;align-items:center;justify-content:center;
   height:18px;flex:0 0 auto;touch-action:none;cursor:grab}
 .fp-grip{width:44px;height:4px;border-radius:99px;background:rgba(20,87,192,.24)}
-.fp-home{position:absolute;inset-inline-start:0;top:0;--circle-size:var(--circle-sm)}
+.fp-home{position:absolute;inset-inline-start:0;top:-2px;--circle-size:var(--circle-sm)}
+.fp-mute{position:absolute;inset-inline-start:42px;top:-2px;--circle-size:var(--circle-sm)}
+.fp-mute.off{opacity:.45}
 .fp-disc-wrap{flex:1 1 auto;min-height:0;display:grid;place-items:center;
   touch-action:none;cursor:grab;padding:2px 0}
 .fp-disc-wrap:active{cursor:grabbing}
