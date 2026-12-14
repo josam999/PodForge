@@ -207,7 +207,7 @@ main{padding:6px 16px 0;min-width:0}
 
 .seekrow .time{font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
 #seek{
-  -webkit-appearance:none;appearance:none;flex:1;height:18px;background:none;margin:0;
+  -webkit-appearance:none;appearance:none;flex:1;height:16px;background:none;margin:0;
 }
 #seek::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:var(--blue100)}
 #seek::-moz-range-track{height:4px;border-radius:99px;background:var(--blue100)}
@@ -614,7 +614,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   border:1px solid rgba(255,255,255,.9);border-bottom:0;
   box-shadow:0 14px 34px rgba(12,40,90,.18), inset 0 1px 0 rgba(255,255,255,.9);
 }
-.pmini{display:flex;flex-direction:column;gap:4px;padding:6px 12px 12px;cursor:pointer}
+.pmini{display:flex;flex-direction:column;gap:3px;padding:6px 12px 16px;cursor:pointer}
 .phead{min-width:0;display:flex;align-items:center;gap:10px}
 .pmeta{flex:1;min-width:0}
 .player .ptitle{font-size:13px;font-weight:800;color:var(--blue900);line-height:1.25;white-space:normal;

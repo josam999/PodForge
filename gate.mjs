@@ -323,7 +323,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       transport: { backLeft: Math.round(bk.left), playLeft: Math.round(pp.left), fwdLeft: Math.round(fw.left),
         playMid: Math.abs((pp.left + pp.right) / 2 - (pl.left + pl.right) / 2) <= 2,
         fwdOnLeft: fw.left < bk.left },
-      labelsInside: feats.every((e) => { const l = e.querySelector('.fp-act-lbl'); if (!l) return false; const lr = l.getBoundingClientRect(); return lr.bottom <= pl.bottom - 3; }),
+      labelsInside: feats.every((e) => { const l = e.querySelector('.fp-act-lbl'); if (!l) return false; const lr = l.getBoundingClientRect(); return lr.bottom <= pl.bottom - 8; }),
       labelClearance: feats.map((e) => { const l = e.querySelector('.fp-act-lbl'); return l ? Math.round(pl.bottom - l.getBoundingClientRect().bottom) : null; }),
       feats: feats.length, featLabels: feats.map((e) => (e.querySelector('.fp-act-lbl') || {}).textContent || ''),
       titleH: Math.round(tr.height), titleClamp: ts.webkitLineClamp, titleOverflow: ts.overflow,
@@ -434,6 +434,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => document.querySelector('.tab[data-view="discover"]').click());
   await page.evaluate(() => { const p = document.querySelector('#pMini .phead'); p.click(); });
   await sleep(450);
+  const discSide = await page.evaluate(() => {
+    const side = (el, box) => {
+      if (!el || !box) return null;
+      const r = el.getBoundingClientRect(); const b = box.getBoundingClientRect();
+      if (!r.width || !b.width) return null;
+      return (r.left + r.right) / 2 > (b.left + b.right) / 2 ? 'right' : 'left';
+    };
+    return {
+      small: side(document.getElementById('pDisc'), document.getElementById('player')),
+      sheet: side(document.getElementById('disc'), document.getElementById('fullPlayer')),
+      smallMid: Math.round((document.getElementById('pDisc').getBoundingClientRect().left + document.getElementById('pDisc').getBoundingClientRect().right) / 2),
+      panelMid: Math.round((document.getElementById('player').getBoundingClientRect().left + document.getElementById('player').getBoundingClientRect().right) / 2),
+    };
+  });
+  check('the vinyl sits on the right in the small player and in the sheet',
+    discSide.small === 'right' && discSide.sheet === 'right', JSON.stringify(discSide));
+
   const fp = await page.evaluate(() => ({
     open: document.getElementById('fullPlayer').classList.contains('open'),
     hidden: document.getElementById('fullPlayer').hidden,
