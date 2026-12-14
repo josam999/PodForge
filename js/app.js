@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T03:57:57Z';
+window.__podforgeBuild = '2026-12-14T04:03:26Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -866,12 +866,31 @@ function playingNow() {
   return typeof state.wantPlaying === 'boolean' ? state.wantPlaying : (!audio.paused && !audio.ended);
 }
 
+/* The small player's five circles carry icons; their names live in the labels
+   underneath, and the speed rate and the sleep countdown live there too. */
+function syncSmallLabels() {
+  const c = state.current;
+  const rate = state.speed || 1;
+  $('#pSpeedLbl').textContent = `سرعة ${rate}×`;
+  const got = !!(c && state.downloads[c.id]);
+  $('#pDownloadLbl').textContent = got ? 'محمّلة ✓' : 'تحميل';
+  $('#pDownload').classList.toggle('on', got);
+  const subOn = !!(c && c.podcast && isSubscribed(c.podcast.id));
+  $('#pSubscribeLbl').textContent = subOn ? 'مشترك ✓' : 'اشترك';
+  $('#pSubscribe').classList.toggle('on', subOn);
+  const on = !!(state.sleepUntil || state.sleepEndOfEp);
+  $('#pTimer').classList.toggle('on', on);
+  $('#pTimerLbl').textContent = on
+    ? (state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000)))
+    : 'تايمر نوم';
+}
+
 function updatePlayer() {
   const playing = playingNow();
   syncDisc(playing);
   $('#pPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
   $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
-  $('#pSpeed').textContent = `سرعة ${state.speed}×`;
+  syncSmallLabels();
   const live = state.current && state.current.live;
   $('#seek').disabled = !!live;
   $('#pFwd').style.opacity = live ? '.35' : '1';
@@ -884,7 +903,6 @@ function updatePlayer() {
   } else {
     $('#pSleep').hidden = true;
   }
-  $('#pDownload').textContent = state.current && state.downloads[state.current.id] ? 'محمّلة ✓' : 'تحميل';
   syncPlayerHeight();
 }
 
@@ -1356,45 +1374,45 @@ function closeFullPlayer() {
    so a speed change or a pause never restarts it and nothing repaints per frame.
    One revolution takes 4s at 1x and scales with the playback rate. */
 const DISC_TURN_MS = 4000;
-let discAnim = null;
+let discAnims = [];
 function discAnimation() {
-  if (discAnim) return discAnim;
-  const disc = $('#disc');
-  if (!disc || typeof disc.animate !== 'function') return null;
-  discAnim = disc.animate(
+  if (discAnims.length) return discAnims[0];
+  const els = [$('#disc'), $('#pDisc')].filter((el) => el && typeof el.animate === 'function');
+  discAnims = els.map((el) => el.animate(
     [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
     { duration: DISC_TURN_MS, iterations: Infinity, easing: 'linear' }
-  );
-  discAnim.playbackRate = state.speed || 1;
-  discAnim.pause();
-  return discAnim;
+  ));
+  discAnims.forEach((a) => { a.playbackRate = state.speed || 1; a.pause(); });
+  return discAnims[0] || null;
 }
 
 /* A speed change eases over ~220ms so the disc never jumps; the angle itself is
    never recomputed, only the rate the animation advances at. */
+const discEaseRaf = new WeakMap();
 function easeDiscRate(anim, target) {
-  if (state.discEase) cancelAnimationFrame(state.discEase);
+  const prev = discEaseRaf.get(anim);
+  if (prev) cancelAnimationFrame(prev);
   const from = anim.playbackRate || 1;
   const t0 = performance.now();
   const step = (now) => {
     const k = Math.min(1, (now - t0) / 220);
     anim.playbackRate = from + (target - from) * (1 - Math.pow(1 - k, 3));
-    if (k < 1) state.discEase = requestAnimationFrame(step);
-    else { anim.playbackRate = target; state.discEase = null; }
+    if (k < 1) discEaseRaf.set(anim, requestAnimationFrame(step));
+    else { anim.playbackRate = target; discEaseRaf.delete(anim); }
   };
-  state.discEase = requestAnimationFrame(step);
+  discEaseRaf.set(anim, requestAnimationFrame(step));
 }
 
 function syncDisc(playing) {
   const disc = $('#disc');
-  if (!disc) return;
-  disc.classList.toggle('spinning', !!playing);
-  const anim = discAnimation();
-  if (!anim) return;
+  if (disc) disc.classList.toggle('spinning', !!playing);
+  if (!discAnimation()) return;
   const rate = state.speed || 1;
-  if (anim.playbackRate !== rate) easeDiscRate(anim, rate);
-  if (playing && anim.playState !== 'running') anim.play();
-  else if (!playing && anim.playState === 'running') anim.pause();
+  discAnims.forEach((anim) => {
+    if (anim.playbackRate !== rate) easeDiscRate(anim, rate);
+    if (playing && anim.playState !== 'running') anim.play();
+    else if (!playing && anim.playState === 'running') anim.pause();
+  });
 }
 
 function syncFullPlayer() {
@@ -1515,9 +1533,20 @@ $('#frLater') && $('#frLater').addEventListener('click', () => { localStorage.se
 
 /* tapping anywhere on the mini row opens the sheet; the two controls inside it
    do their own thing and must not also open it */
+/* Tapping the panel opens the sheet; every control in it stops that tap. */
 $('#pMini').addEventListener('click', openFullPlayer);
-$('#pPlay').addEventListener('click', (ev) => { ev.stopPropagation(); togglePlay(); });
-$('#pClose').addEventListener('click', (ev) => { ev.stopPropagation(); closeMiniPlayer(); });
+document.querySelectorAll('#pMini button, #pMini input').forEach((el) => {
+  el.addEventListener('click', (ev) => ev.stopPropagation());
+  el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+});
+$('#pPlay').addEventListener('click', togglePlay);
+$('#pClose').addEventListener('click', closeMiniPlayer);
+$('#pSubscribe').addEventListener('click', () => {
+  const p = state.current && state.current.podcast;
+  if (!p) { toast('افتح صفحة البودكاست الأول'); return; }
+  toggleSub(p);
+  syncSmallLabels();
+});
 ['timeupdate', 'play', 'pause', 'loadedmetadata', 'ended'].forEach((ev) => {
   audio.addEventListener(ev, () => { if (!fullPlayer.hidden) syncFullPlayer(); });
 });

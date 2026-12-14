@@ -519,12 +519,12 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
    Each control below only declares which token it uses; the geometry, the fill
    and the glyph sizing all come from the shared rules, so the sheet, the cards
    and the header cannot drift apart. */
-.circ,.fp-btn,.fp-act,.fp-close,.fp-home,.pmini-btn,.pmini-close,.ep .epplay,.ep .epdl,.dl .del,.clear,.fp-vol-step{
+.circ,.fp-btn,.fp-act,.fp-close,.fp-home,.ep .epplay,.ep .epdl,.dl .del,.clear,.fp-vol-step{
   width:var(--circle-size);height:var(--circle-size);border-radius:50%;display:grid;place-items:center;
   flex:0 0 auto;position:relative;padding:0;border:var(--circle-border);
   background:var(--circle-bg,var(--circle-fill));color:var(--circle-ink);
   -webkit-backdrop-filter:none;backdrop-filter:none}
-.circ svg,.fp-btn svg,.fp-act svg,.fp-close svg,.fp-home svg,.pmini-btn svg,.pmini-close svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.clear svg,.fp-vol-step svg{
+.circ svg,.fp-btn svg,.fp-act svg,.fp-close svg,.fp-home svg,.ep .epplay svg,.ep .epdl svg,.dl .del svg,.clear svg,.fp-vol-step svg{
   width:calc(var(--circle-size) * var(--circle-glyph-ratio));height:calc(var(--circle-size) * var(--circle-glyph-ratio))}
 .circ .fp-num,.circ .circ-txt,.fp-btn .fp-num,.fp-act .fp-num{font-size:calc(var(--circle-size) * var(--circle-text-ratio));font-weight:800;line-height:1;color:inherit}
 
@@ -594,35 +594,50 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(12,40,90,.10)}
 .fp-act.on{--circle-bg:var(--circle-fill);--circle-ink:#fff}
 /* the close circle is one control: identical in the sheet and in the compact row */
-.fp-act.fp-close,.pmini-close{--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft);
+.fp-act.fp-close{--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft);
   border:0!important;box-shadow:none}
 @media (max-width:380px){ .fp-actions{gap:9px} }
 
 
 /* cache-bust: the edge cached a zero-byte copy during the previous deploy */
 
-/* ---------------- the mini player: one compact row ----------------
-   Cover, title, play and close. No seek, no chips, no times. It sits above the
-   tab bar with a gap and covers nothing, and it uses the same circle component
-   as the sheet at the mini player's own size. */
+/* ---------------- the small player: the whole design, at the bottom --------
+   It is the sheet's design in a small glass panel above the tab bar: the title
+   header, the spinning vinyl with a slim seek line and its two times, the
+   transport centred, and the five feature circles with their labels. Every
+   circle is the sheet's own class, so the two cannot drift apart. */
 .player{
   inset-inline:10px;bottom:calc(var(--tabbar-h) + var(--safe-b) + 10px);
-  padding:0;border-radius:18px;background:rgba(255,255,255,.94);
-  -webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);
-  border:1px solid rgba(255,255,255,.85);box-shadow:0 10px 26px rgba(12,40,90,.12);
+  padding:0;border-radius:22px;
+  background:rgba(247,250,255,.95);
+  -webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 14px 34px rgba(12,40,90,.18), inset 0 1px 0 rgba(255,255,255,.85);
 }
-.pmini{display:flex;align-items:center;gap:10px;height:68px;padding:0 10px;cursor:pointer}
-.player .part{width:46px;height:46px;border-radius:12px;overflow:hidden;flex:0 0 auto;background:var(--blue50);
-  box-shadow:0 4px 10px rgba(12,40,90,.10)}
-.player .part img{width:100%;height:100%;object-fit:cover;display:block}
-.player .part-fallback{display:grid;place-items:center;width:100%;height:100%;color:var(--blue400)}
-.player .part-fallback svg{width:18px;height:18px}
-.player .pmeta{flex:1;min-width:0}
-.player .ptitle{font-size:13px;font-weight:700;color:var(--blue900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player .psub{font-size:11px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pmini-btn{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill);--circle-ink:#fff}
-.pmini-close{--circle-size:var(--circle-md);--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
+.pmini{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;cursor:pointer}
+.phead{min-width:0}
+.player .ptitle{font-size:14px;font-weight:800;color:var(--blue900);line-height:1.35;white-space:normal;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.player .psub{font-size:11.5px;color:var(--ink3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pnow{display:flex;align-items:center;gap:14px}
+.pdisc{width:76px;height:76px;border-radius:50%;flex:0 0 auto;position:relative;
+  background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
+  box-shadow:0 8px 18px rgba(8,32,63,.24);will-change:transform}
+.pdisc img{position:absolute;inset:17%;width:66%;height:66%;border-radius:50%;object-fit:cover;display:block}
+.pdisc-fallback{position:absolute;inset:17%;border-radius:50%;display:none;place-items:center;
+  background:var(--blue50);color:var(--blue400)}
+.pdisc-fallback svg{width:22px;height:22px}
+.pdisc-hole{position:absolute;inset:46%;border-radius:50%;background:#f4f7fc}
+.pprog{flex:1;min-width:0}
+.pprog #seek{width:100%;flex:none}
+.ptransport{display:flex;align-items:center;justify-content:center;gap:16px}
+.pfeats{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}
+.pfeats .fp-act-wrap{flex:1;min-width:0}
+.pfeats .fp-act-lbl{max-width:100%;font-size:9.5px}
 .paux{display:none!important}
+.ptimes{display:flex;justify-content:space-between;gap:10px;font-size:10.5px;color:var(--ink3);
+  font-variant-numeric:tabular-nums;margin-top:1px}
+.ptimes span{flex:0 0 auto}
 /* the sleep countdown belongs to the sheet, not the compact row */
 .player .psleep{display:none!important}
 .psleep{font-size:10.5px;font-weight:700;color:var(--blue700);text-align:center;padding:0 0 6px}

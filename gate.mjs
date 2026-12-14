@@ -296,40 +296,50 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const layout = await page.evaluate(() => {
     const pl = document.getElementById('player').getBoundingClientRect();
-    const row = document.getElementById('pMini').getBoundingClientRect();
-    const art = document.getElementById('pArtWrap').getBoundingClientRect();
+    const discEl = document.getElementById('pDisc');
+    const disc = { w: discEl.offsetWidth, h: discEl.offsetHeight, left: discEl.offsetLeft, right: discEl.offsetLeft + discEl.offsetWidth,
+      top: discEl.offsetTop, bottom: discEl.offsetTop + discEl.offsetHeight };
     const tbRect = document.querySelector('.tabbar').getBoundingClientRect();
     const vis = (el) => !!el && el.offsetParent !== null;
     const circles = Array.from(document.querySelectorAll('#player .circ')).filter(vis);
     const title = document.getElementById('pTitle');
     const ts = getComputedStyle(title);
     const tr = title.getBoundingClientRect();
+    const cs = getComputedStyle(document.getElementById('player'));
+    const pp = document.getElementById('pPlay').getBoundingClientRect();
+    const bk = document.getElementById('pBack').getBoundingClientRect();
+    const fw = document.getElementById('pFwd').getBoundingClientRect();
     const t = document.getElementById('toast');
     const trc = t.getBoundingClientRect();
-    const pp = document.getElementById('pPlay').getBoundingClientRect();
     const overlap = !t.hidden && !(trc.bottom <= pp.top || trc.top >= pp.bottom || trc.right <= pp.left || trc.left >= pp.right);
+    const feats = Array.from(document.querySelectorAll('#player .fp-act-wrap'));
     return {
-      rowH: Math.round(row.height), panelH: Math.round(pl.height), gap: Math.round(tbRect.top - pl.bottom),
-      artIn: [Math.round(art.top - pl.top), Math.round(pl.bottom - art.bottom), Math.round(art.left - pl.left), Math.round(pl.right - art.right)],
-      artRound: getComputedStyle(document.getElementById('pArtWrap')).borderRadius,
-      circles: circles.length, circleIds: circles.map((e) => e.id),
-      seekVisible: vis(document.getElementById('seek')), timesVisible: vis(document.getElementById('tCur')) || vis(document.getElementById('tDur')),
-      chips: Array.from(document.querySelectorAll('#player .chipbtn')).filter(vis).length,
-      sleepVisible: vis(document.querySelector('#player .psleep')),
-      titleLines: Math.round(tr.height), titleOneLine: ts.whiteSpace === 'nowrap' && ts.textOverflow === 'ellipsis' && tr.height < 22,
+      panelH: Math.round(pl.height), gap: Math.round(tbRect.top - pl.bottom),
+      bg: cs.backgroundColor, blur: cs.backdropFilter || cs.webkitBackdropFilter,
+      discW: disc.w, discInside: disc.left >= 0 && disc.top >= 0 && disc.right <= document.getElementById('player').clientWidth && disc.bottom <= document.getElementById('player').clientHeight,
+      circles: circles.length, circleIds: circles.map((e) => e.id).sort(),
+      seekVisible: vis(document.getElementById('seek')), times: [document.getElementById('tCur').textContent, document.getElementById('tDur').textContent],
+      seekW: Math.round(document.getElementById('seek').getBoundingClientRect().width),
+      transport: { backLeft: Math.round(bk.left), playLeft: Math.round(pp.left), fwdLeft: Math.round(fw.left),
+        playMid: Math.abs((pp.left + pp.right) / 2 - (pl.left + pl.right) / 2) <= 2,
+        fwdOnLeft: fw.left < bk.left },
+      feats: feats.length, featLabels: feats.map((e) => (e.querySelector('.fp-act-lbl') || {}).textContent || ''),
+      titleH: Math.round(tr.height), titleClamp: ts.webkitLineClamp, titleOverflow: ts.overflow,
       tbBg: getComputedStyle(document.querySelector('.tabbar')).backgroundColor, toastOverlaps: overlap,
     };
   });
-  check('the mini player is one compact row of 64 to 72px', layout.rowH >= 64 && layout.rowH <= 72, JSON.stringify(layout));
-  check('the mini player sits fully above the tab bar with a gap', layout.gap >= 8, `${layout.gap}px gap`);
-  check('the cover sits fully inside the panel with its own radius', layout.artIn.every((v) => v >= 6) && parseFloat(layout.artRound) > 0, JSON.stringify(layout.artIn) + ' r=' + layout.artRound);
-  check('the mini row holds exactly two circles, play and close',
-    layout.circles === 2 && layout.circleIds.sort().join() === 'pClose,pPlay', JSON.stringify(layout.circleIds));
-  check('the mini row has no seek bar, no times, no chips and no timer label',
-    !layout.seekVisible && !layout.timesVisible && layout.chips === 0 && !layout.sleepVisible, JSON.stringify(layout));
-  check('the episode title is one line with an ellipsis', layout.titleOneLine, `${layout.titleLines}px tall`);
+  check('the small player is the whole design in a glass panel', layout.bg === 'rgba(247, 250, 255, 0.95)' && /blur/.test(layout.blur), layout.bg + ' / ' + layout.blur);
+  check('the small player sits fully above the tab bar with a gap', layout.gap >= 8, `${layout.gap}px gap`);
+  check('the vinyl thumbnail sits fully inside the panel', layout.discInside && layout.discW >= 64 && layout.discW <= 90, JSON.stringify({ w: layout.discW, inside: layout.discInside }));
+  check('the slim seek line and its two times show in the panel', layout.seekVisible && layout.seekW > 80 && layout.times.every((x) => /\d/.test(x)), JSON.stringify(layout.times));
+  check('the transport is centred with the play in the middle, forward on its left and back on its right',
+    layout.transport.playMid && layout.transport.fwdOnLeft, JSON.stringify(layout.transport));
+  check('the five feature circles carry a label each, icons only',
+    layout.feats === 5 && layout.featLabels.every((l) => l.trim().length > 0) && layout.featLabels.length === 5, JSON.stringify(layout.featLabels));
+  check('the panel holds exactly the eight circles of the design', layout.circles === 8, JSON.stringify(layout.circleIds));
+  check('the episode title is clamped to two lines and never clipped', layout.titleClamp === '2' && layout.titleH <= 42, `${layout.titleH}px, clamp ${layout.titleClamp}`);
   check('bottom nav is opaque', layout.tbBg === 'rgb(255, 255, 255)', layout.tbBg);
-  check('toast does not cover the mini player', !layout.toastOverlaps, JSON.stringify(layout));
+  check('toast does not cover the small player', !layout.toastOverlaps, JSON.stringify(layout));
   await page.screenshot({ path: `/downloads/podforge-player-${VW}.png` });
 
 
@@ -415,7 +425,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* ---- full-screen player ---- */
   await page.evaluate(() => document.querySelector('.tab[data-view="discover"]').click());
-  await page.evaluate(() => { const p = document.getElementById('pArtWrap'); p.click(); });
+  await page.evaluate(() => { const p = document.querySelector('#pMini .phead'); p.click(); });
   await sleep(450);
   const fp = await page.evaluate(() => ({
     open: document.getElementById('fullPlayer').classList.contains('open'),
@@ -562,7 +572,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(3200);
     await pg.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
     await sleep(2200);
-    await pg.evaluate(() => document.getElementById('pArtWrap').click());
+    await pg.evaluate(() => document.querySelector('#pMini .phead').click());
     await sleep(900);
   }
 
@@ -588,8 +598,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ['#fpPlay', '--circle-xl'],
       ['#fpClose', '--circle-md'],
       ['#fpHome', '--circle-sm'],
-      ['#pPlay', '--circle-md'],
+      ['#pPlay', '--circle-xl'],
+      ['#pBack', '--circle-lg'],
+      ['#pFwd', '--circle-lg'],
       ['#pClose', '--circle-md'],
+      ['#pTimer', '--circle-md'],
+      ['#pSubscribe', '--circle-md'],
     ];
     const padRatio = token('--circle-pad-ratio');
     const out = [];
@@ -634,7 +648,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const cs = getComputedStyle(document.documentElement);
     const token = (n) => parseFloat(cs.getPropertyValue(n));
     const padRatio = token('--circle-pad-ratio');
-    const map = { 'fp-btn': '--circle-lg', 'fp-btn play': '--circle-xl', 'fp-close': '--circle-sm', 'epplay': '--circle-md', 'epdl': '--circle-sm', 'del': '--circle-sm', 'pmini-btn': '--circle-md', 'pmini-close': '--circle-md', 'clear': '--circle-xs', 'fp-vol-step': '--circle-sm' };
+    const map = { 'fp-btn': '--circle-lg', 'fp-btn play': '--circle-xl', 'fp-act fp-close': '--circle-md', 'epplay': '--circle-md', 'epdl': '--circle-sm', 'del': '--circle-sm', 'clear': '--circle-xs', 'fp-vol-step': '--circle-sm' };
     const out = [];
     document.querySelectorAll('.row .circ').forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -642,7 +656,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const g = glyph ? glyph.getBoundingClientRect() : null;
       const margin = g ? Math.min(g.left - r.left, r.right - g.right, g.top - r.top, r.bottom - g.bottom) : null;
       const cls = el.className.split(' ').join(' ');
-      const key = ['fp-btn play', 'fp-btn', 'fp-close', 'epplay', 'epdl', 'del', 'pmini-btn', 'pmini-close', 'clear', 'fp-vol-step'].find((k) => cls.includes(k));
+      const key = ['fp-btn play', 'fp-act fp-close', 'fp-btn', 'epplay', 'epdl', 'del', 'clear', 'fp-vol-step'].find((k) => cls.includes(k));
       const want = key ? token(map[key]) : null;
       const fill = getComputedStyle(el).backgroundColor;
       out.push({ cls: el.className, w: Math.round(r.width), h: Math.round(r.height), want,
@@ -719,7 +733,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       view: document.querySelector('.view.active').id,
     }));
     check('closing returns to the page he was on', back.hidden, JSON.stringify(back));
-  await page.evaluate(() => { document.querySelector('.tab[data-view="library"]').click(); document.getElementById('pArtWrap').click(); });
+  await page.evaluate(() => { document.querySelector('.tab[data-view="library"]').click(); document.querySelector('#pMini .phead').click(); });
   await sleep(600);
   await page.evaluate(() => document.getElementById('fpHome').click());
   await sleep(600);
@@ -938,10 +952,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const readyToTap = await page.evaluate(() => ({ mini: !document.getElementById('player').hidden, playing: !document.getElementById('audio').paused }));
   check('an episode is playing again before the tap checks', readyToTap.mini && readyToTap.playing, JSON.stringify(readyToTap));
 
-  const metaPt = await pt('#pMini .pmeta');
+  const metaPt = await pt('#pMini .phead');
   await page.mouse.click(metaPt.x, metaPt.y);
   await sleep(500);
-  check('tapping the mini row opens the sheet', await sheetShown());
+  check('tapping the small player opens the sheet', await sheetShown());
   await page.evaluate(() => document.getElementById('fpClose').click());
   await sleep(450);
 

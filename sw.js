@@ -4,7 +4,7 @@
    install pass fetches each shell file with cache:'reload' so it cannot copy a
    stale HTTP-cache entry into the new cache. Navigations stay network-first;
    stamped assets are immutable, so they are served from cache. */
-const BUILD = '2026-12-14T03:57:57Z';
+const BUILD = '2026-12-14T04:03:26Z';
 const CACHE = 'podforge-' + BUILD;
 const V = '?v=' + BUILD;
 const SHELL = [

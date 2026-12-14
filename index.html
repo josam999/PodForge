@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-14T03:57:57Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-14T03:57:57Z">
+<meta name="podforge-build" content="2026-12-14T04:03:26Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-14T04:03:26Z">
 </head>
 <body>
 
@@ -179,30 +179,67 @@
 
 <div class="player" id="player" hidden>
   <div class="pmini" id="pMini">
-    <div class="part" id="pArtWrap">
-      <img id="pArt" alt="" loading="lazy">
-      <div class="part-fallback" id="pArtFallback">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
-      </div>
-    </div>
-    <div class="pmeta">
+    <div class="phead">
       <div class="ptitle" id="pTitle">—</div>
       <div class="psub" id="pSub"></div>
     </div>
-    <button class="circ pmini-btn" id="pPlay" aria-label="تشغيل">
-      <svg id="pPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-    </button>
-    <button class="circ pmini-close" id="pClose" aria-label="إغلاق المشغل">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
+
+    <div class="pnow">
+      <div class="pdisc" id="pDisc">
+        <img id="pArt" alt="" loading="lazy">
+        <div class="pdisc-fallback" id="pArtFallback">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
+        </div>
+        <div class="pdisc-hole"></div>
+      </div>
+      <div class="pprog">
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="موضع الحلقة">
+        <div class="ptimes"><span id="tCur">0:00</span><span id="tDur">--:--</span></div>
+      </div>
+    </div>
+
+    <div class="ptransport">
+      <button class="circ fp-btn fp-skip" id="pBack" aria-label="رجوع ١٥ ثانية"><span class="fp-num" dir="ltr">−15</span></button>
+      <button class="circ fp-btn play" id="pPlay" aria-label="تشغيل">
+        <svg id="pPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+      <button class="circ fp-btn fp-skip" id="pFwd" aria-label="تقديم ٣٠ ثانية"><span class="fp-num" dir="ltr">+30</span></button>
+    </div>
+
+    <div class="pfeats">
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="pTimer" aria-label="تايمر نوم">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16h12l-1.4-2.2V10a4.6 4.6 0 1 0-9.2 0v3.8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="pTimerLbl">تايمر نوم</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="pSpeed" aria-label="سرعة التشغيل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 12.5 15.5 9"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="pSpeedLbl">سرعة ١×</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="pDownload" aria-label="تحميل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="pDownloadLbl">تحميل</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act" id="pSubscribe" aria-label="اشترك">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <span class="fp-act-lbl" id="pSubscribeLbl">اشترك</span>
+      </div>
+      <div class="fp-act-wrap">
+        <button class="circ fp-act fp-close" id="pClose" aria-label="إغلاق المشغل">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <span class="fp-act-lbl">إغلاق</span>
+      </div>
+    </div>
+    <div class="paux" hidden aria-hidden="true"><div class="psleep" id="pSleep" hidden></div></div>
   </div>
-  <div class="paux" hidden aria-hidden="true">
-    <input type="range" id="seek" min="0" max="1000" value="0" step="1" tabindex="-1">
-    <span id="tCur">0:00</span><span id="tDur">--:--</span>
-    <button id="pBack">15</button><button id="pFwd">30</button>
-    <button id="pSpeed">1</button><button id="pTimer">t</button><button id="pDownload">d</button>
-  </div>
-  <div class="psleep" id="pSleep" hidden></div>
 </div>
 
 <nav class="tabbar" id="tabbar">
@@ -314,6 +351,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-14T03:57:57Z"></script>
+<script src="js/app.js?v=2026-12-14T04:03:26Z"></script>
 </body>
 </html>
