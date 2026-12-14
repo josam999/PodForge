@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T15:53:10Z';
+window.__podforgeBuild = '2026-12-14T16:01:16Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -513,7 +513,25 @@ async function runSearch(q) {
 
 /* A page with one card in the corner reads as unfinished, so a short result
    list becomes full-width rows and gets a real second row under it. */
+/* Tell the worker what the person actually saw: its own answer plus the
+   catalog rows merged in. The count is the honest one, and the titles are what
+   he needs to see when a query comes back empty. No identifier of any kind. */
+function reportSearch(q, shown) {
+  try {
+    const body = JSON.stringify({
+      q,
+      n: shown.length,
+      r: shown.slice(0, 6).map((p) => String(p.title || '')).filter(Boolean),
+      d: state.searchDegraded ? 'apple' : '',
+    });
+    fetch(WORKER + '/api/searchlog/report', {
+      method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' },
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 function finishSearch(q, shown, local) {
+  reportSearch(q, shown);
   const grid = $('#resultsGrid');
   const total = shown.length;
   const asRows = total > 0 && total <= 2;
