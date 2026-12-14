@@ -51,7 +51,14 @@ h2 .n{font-size:11.5px;font-weight:700;color:var(--blue600);background:var(--blu
 .pill.ok{color:var(--blue700);background:var(--blue50)}
 .pill.zero{color:#a3260f;background:#fdece8}
 .pill.deg{color:#8a5a00;background:#fff4d6}
-.count{font-size:12.5px;font-weight:800;color:var(--blue600);background:var(--blue50);border-radius:999px;padding:5px 10px;min-width:34px;text-align:center}
+.sortbar{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.chip{font-size:12px;font-weight:700;color:var(--blue700);background:#fff;border:1px solid var(--blue100);
+  border-radius:999px;padding:7px 12px;box-shadow:var(--shadow-sm)}
+.chip.on{background:var(--blue600);border-color:var(--blue600);color:#fff}
+.chip span{opacity:.75;margin-inline-start:4px}
+.res{min-width:52px;text-align:center;background:var(--blue50);border-radius:13px;padding:6px 4px}
+.res b{display:block;font-size:17px;font-weight:800;color:var(--blue700);line-height:1.1}
+.res span{display:block;font-size:10px;color:var(--blue600);margin-top:2px;font-weight:700}
 .titles{padding:0 14px 13px;display:none}
 .row.open + .titles{display:block}
 .titles ul{margin:6px 0 0;padding:0;list-style:none}
@@ -67,9 +74,48 @@ h2 .n{font-size:11.5px;font-weight:700;color:var(--blue600);background:var(--blu
   opacity:0;transform:translateY(8px);transition:.25s}
 .toast.show span{opacity:1;transform:none}
 @media (max-width:420px){.stat b{font-size:20px}}
+
+/* ---- the key screen ---- */
+.gate{min-height:100vh;display:grid;place-items:center;padding:24px 18px}
+.gate-wrap{width:100%;max-width:390px}
+.gate-brand{display:flex;align-items:center;gap:9px;justify-content:center;margin-bottom:16px}
+.gate-logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(150deg,var(--blue500),var(--blue700));box-shadow:var(--shadow-sm)}
+.gate-logo svg{width:19px;height:19px;color:#fff}
+.gate-name{font-size:17px;font-weight:800;color:var(--blue900)}
+.gate-sub{font-size:11.5px;color:var(--ink3);margin-top:1px}
+.gate-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 18px;box-shadow:var(--shadow)}
+.gate-card h1{font-size:15.5px;margin:0 0 6px;color:var(--blue900)}
+.gate-card p{font-size:12.5px;color:var(--ink3);line-height:1.7;margin:0 0 14px}
+.gate-card label{display:block;font-size:12px;font-weight:700;color:var(--blue700);margin-bottom:6px}
+.gate-card input{width:100%;font:inherit;font-size:14px;padding:12px 13px;border:1px solid var(--blue100);border-radius:13px;background:var(--blue50);color:var(--ink);direction:ltr;text-align:left;outline:none}
+.gate-card input:focus{border-color:var(--blue500);background:#fff}
+.gate-card button{width:100%;margin-top:12px;font:inherit;font-size:13.5px;font-weight:800;color:#fff;background:var(--blue600);border:0;border-radius:999px;padding:13px;box-shadow:0 6px 16px rgba(20,87,192,.25)}
+.gate-card button:active{transform:scale(.98)}
+.gate-err{margin-top:12px;font-size:12.5px;color:#a3260f;background:#fdece8;border-radius:11px;padding:10px 12px;line-height:1.6}
+.gate-foot{margin-top:14px;font-size:11.5px;color:var(--ink3);text-align:center;line-height:1.7}
 </style>
 </head>
 <body>
+<div id="gate" class="gate" hidden>
+  <div class="gate-wrap">
+    <div class="gate-brand">
+      <div class="gate-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg></div>
+      <div><div class="gate-name">PodForge</div><div class="gate-sub">اللي الناس بتدوره</div></div>
+    </div>
+    <div class="gate-card">
+      <h1>الصفحة دي محتاجة المفتاح</h1>
+      <p>لو اللينك اللي معاك اتقطع، الزق المفتاح هنا وهتفتح. بعد كده الصفحة هتفتح عادي من غير مفتاح.</p>
+      <form id="gateForm">
+        <label for="gk">المفتاح</label>
+        <input id="gk" type="text" inputmode="latin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الصق المفتاح هنا">
+        <button type="submit">افتح</button>
+      </form>
+      <div class="gate-err" id="gateErr" hidden></div>
+    </div>
+    <div class="gate-foot">السجل فيه الكلمة، عدد النتائج، والوقت بس. مفيش أي حاجة تدل على اللي بحث.</div>
+  </div>
+</div>
+<div id="app" hidden>
 <div class="top"><div class="top-in">
   <div class="brand">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg></div>
@@ -81,19 +127,18 @@ h2 .n{font-size:11.5px;font-weight:700;color:var(--blue600);background:var(--blu
 
 <main>
   <div class="stats">
-    <div class="stat"><b id="sTotal">0</b><span>بحث متسجل</span></div>
-    <div class="stat"><b id="sQueries">0</b><span>كلمة مختلفة</span></div>
-    <div class="stat"><b id="sEmpty">0</b><span>رجعت فاضي</span></div>
+    <div class="stat"><b id="sTotal">—</b><span>بحث متسجل</span></div>
+    <div class="stat"><b id="sQueries">—</b><span>كلمة مختلفة</span></div>
+    <div class="stat"><b id="sEmpty">—</b><span>رجعت فاضي</span></div>
   </div>
 
-  <h2>أكثر الكلمات <span class="n" id="topN">0</span></h2>
-  <div class="card" id="topList"><div class="empty">لسه مفيش بحث متسجل.</div></div>
-
-  <h2>رجعت فاضي <span class="n" id="zeroN">0</span></h2>
-  <div class="card" id="zeroList"><div class="empty">مفيش كلمة رجعت فاضي.</div></div>
-
-  <h2>كل الكلمات <span class="n" id="allN">0</span></h2>
-  <div class="card" id="allList"><div class="empty">لسه مفيش بحث متسجل.</div></div>
+  <h2>الكلمات <span class="n" id="allN">0</span></h2>
+  <div class="sortbar" id="sortbar">
+    <button class="chip on" data-sort="hits">الأكتر بحثاً</button>
+    <button class="chip" data-sort="recent">الأحدث</button>
+    <button class="chip" data-sort="empty">رجعت فاضي <span id="zeroN">0</span></button>
+  </div>
+  <div class="card" id="list"><div class="empty">بيحمّل…</div></div>
 
   <div style="display:flex;gap:10px;margin-top:18px">
     <button class="btn warn" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>تصفير السجل</button>
@@ -105,8 +150,19 @@ h2 .n{font-size:11.5px;font-weight:700;color:var(--blue600);background:var(--blu
 </div>
 <div class="toast" id="toast"><span></span></div>
 
+</div>
 <script>
 const API = 'https://podforge-api.josami0001.workers.dev';
+const KEY_STORE = 'pfan_key';
+function keyFromUrl() {
+  const h = decodeURIComponent((location.hash || '').replace(/^#/, '')).trim();
+  if (h) return h;
+  const q = (new URLSearchParams(location.search).get('k') || '').trim();
+  if (q) return q;
+  try { return (localStorage.getItem(KEY_STORE) || '').trim(); } catch (e) { return ''; }
+}
+function saveKey(k) { try { localStorage.setItem(KEY_STORE, k); } catch (e) {} }
+function forgetKey() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -125,7 +181,8 @@ function when(ts) {
 
 function row(e, showTitles) {
   const deg = e.d ? '<span class="pill deg">مزوّم</span>' : '';
-  const zero = e.empty ? '<span class="pill zero">فاضي ' + e.empty + '</span>' : '<span class="pill ok">' + e.searches + ' بحث</span>';
+  const zero = e.empty ? '<span class="pill zero">رجعت فاضي ' + e.empty + '</span>' : '';
+  const times = 'اتبحثت ' + e.searches + (e.searches === 1 ? ' مرة' : ' مرة');
   const titles = (e.titles || []);
   const body = showTitles && titles.length
     ? '<div class="titles"><ul>' + titles.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul></div>'
@@ -135,9 +192,9 @@ function row(e, showTitles) {
     : '';
   return '<div class="row" data-q="' + esc(e.q) + '">'
     + '<div style="flex:1;min-width:0"><div class="q">' + esc(e.q) + '</div>'
-    + '<div class="meta">آخر بحث ' + when(e.last) + '</div></div>'
+    + '<div class="meta">' + times + ' · آخر بحث ' + when(e.last) + '</div></div>'
     + zero + deg
-    + '<span class="count">' + e.n + '</span>'
+    + '<div class="res"><b>' + e.n + '</b><span>نتيجة</span></div>'
     + '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>'
     + '</div>' + body + hint;
 }
@@ -159,35 +216,65 @@ function aggregate(rows) {
   return [...by.values()];
 }
 
-async function load() {
-  let data = { rows: [] };
-  try {
-    const res = await fetch(API + '/api/searchlog?limit=500', { cache: 'no-store' });
-    data = await res.json();
-  } catch (e) {
-    $('#topList').innerHTML = '<div class="empty">مش قادر أجيب السجل دلوقتي. جرّب تحديث.</div>';
+const state = { list: [], sort: 'hits', key: '' };
+
+/* one list only: every query appears once, the chips change the order or the
+   filter, they never add a second copy of the same word */
+function paint() {
+  const list = state.list || [];
+  let rows = list.slice();
+  if (state.sort === 'empty') rows = rows.filter((e) => e.empty).sort((a, b) => b.empty - a.empty || b.last - a.last);
+  else if (state.sort === 'recent') rows.sort((a, b) => b.last - a.last);
+  else rows.sort((a, b) => b.searches - a.searches || b.last - a.last);
+  const box = $('#list');
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty">' + (state.sort === 'empty' ? 'مفيش كلمة رجعت فاضي.' : 'لسه مفيش بحث متسجل.') + '</div>';
     return;
   }
+  box.innerHTML = rows.map((e) => row(e, true)).join('');
+  for (const el of box.querySelectorAll('.row')) el.addEventListener('click', () => el.classList.toggle('open'));
+}
+
+function showGate(msg) {
+  const app = $('#app'), g = $('#gate');
+  if (app) app.hidden = true;
+  if (g) g.hidden = false;
+  const e = $('#gateErr');
+  if (e) { e.textContent = msg || ''; e.hidden = !msg; }
+  const inp = $('#gk');
+  if (inp && !inp.value) { try { inp.focus(); } catch (err) {} }
+}
+
+function showApp() {
+  const g = $('#gate'), app = $('#app');
+  if (g) g.hidden = true;
+  if (app) app.hidden = false;
+}
+
+async function load() {
+  if (!state.key) { showGate(''); return; }
+  let data = { rows: [] };
+  try {
+    const res = await fetch(API + '/api/searchlog?limit=500&k=' + encodeURIComponent(state.key), { cache: 'no-store' });
+    if (res.status === 403) { forgetKey(); showGate('المفتاح مش صح. راجع اللينك وجرّب تاني.'); return; }
+    data = await res.json();
+  } catch (e) {
+    $('#list').innerHTML = '<div class="empty">مش قادر أجيب السجل دلوقتي. جرّب تحديث.</div>';
+    return;
+  }
+  showApp();
+  saveKey(state.key);
   const rows = data.rows || [];
   const list = aggregate(rows);
   $('#sTotal').textContent = rows.length;
   $('#sQueries').textContent = list.length;
   $('#sEmpty').textContent = rows.filter((r) => !r.n).length;
 
-  const top = [...list].sort((a, b) => b.searches - a.searches || b.last - a.last).slice(0, 12);
-  const zero = list.filter((e) => e.empty).sort((a, b) => b.empty - a.empty || b.last - a.last);
-  const all = [...list].sort((a, b) => b.last - a.last);
+  state.list = list;
+  $('#allN').textContent = list.length;
+  $('#zeroN').textContent = list.filter((e) => e.empty).length;
+  paint();
 
-  $('#topN').textContent = top.length;
-  $('#zeroN').textContent = zero.length;
-  $('#allN').textContent = all.length;
-  $('#topList').innerHTML = top.length ? top.map((e) => row(e, true)).join('') : '<div class="empty">لسه مفيش بحث متسجل.</div>';
-  $('#zeroList').innerHTML = zero.length ? zero.map((e) => row(e, true)).join('') : '<div class="empty">مفيش كلمة رجعت فاضي.</div>';
-  $('#allList').innerHTML = all.length ? all.map((e) => row(e, true)).join('') : '<div class="empty">لسه مفيش بحث متسجل.</div>';
-
-  for (const el of document.querySelectorAll('.row')) {
-    el.addEventListener('click', () => el.classList.toggle('open'));
-  }
 }
 
 function toast(msg) {
@@ -198,11 +285,18 @@ function toast(msg) {
 }
 
 $('#reload').addEventListener('click', load);
+for (const b of document.querySelectorAll('.chip')) {
+  b.addEventListener('click', () => {
+    for (const o of document.querySelectorAll('.chip')) o.classList.toggle('on', o === b);
+    state.sort = b.dataset.sort;
+    paint();
+  });
+}
 $('#reset').addEventListener('click', async () => {
   if (!confirm('هتمسح كل السجل؟ مفيش رجوع بعد كده.')) return;
   $('#reset').disabled = true;
   try {
-    const res = await fetch(API + '/api/searchlog/reset', { method: 'POST', headers: { 'X-PodForge-Analytics': '1' } });
+    const res = await fetch(API + '/api/searchlog/reset?k=' + encodeURIComponent(state.key), { method: 'POST', headers: { 'X-PodForge-Analytics': '1' } });
     const out = await res.json();
     if (out.ok) {
       toast('اتمسح ' + out.deleted + ' سطر');
@@ -216,6 +310,16 @@ $('#reset').addEventListener('click', async () => {
   $('#reset').disabled = false;
 });
 
+$('#gateForm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const v = ($('#gk').value || '').trim();
+  if (!v) return;
+  state.key = v;
+  history.replaceState(null, '', location.pathname);
+  load();
+});
+
+state.key = keyFromUrl();
 load();
 </script>
 </body>
