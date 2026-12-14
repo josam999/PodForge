@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T16:01:16Z';
+window.__podforgeBuild = '2026-12-14T16:09:02Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -487,6 +487,7 @@ async function runSearch(q) {
 
   // The catalog lives in the app, so the first results are instant and work offline.
   state.searchDegraded = false;
+  renderEpisodeHits(q, []);
   const local = searchCatalog(q, 40);
   renderPodcastGrid(local, grid);
   if (!local.length) skeletons(grid, 4);
@@ -496,6 +497,7 @@ async function runSearch(q) {
   try {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
     state.searchDegraded = !!data.degraded;
+    renderEpisodeHits(q, data.episodes || []);
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
     const remote = (data.items || [])
@@ -507,8 +509,43 @@ async function runSearch(q) {
     finishSearch(q, all, local);
   } catch (err) {
     if (err.name === 'AbortError') return;
+    renderEpisodeHits(q, []);
     finishSearch(q, local, local);
   }
+}
+
+/* A person is usually a guest, not a show owner, so a name has to reach the
+   episodes too. Each row is the episode and the show it belongs to, and tapping
+   it opens that show. Built here so the section only exists when there is
+   something in it. */
+function renderEpisodeHits(q, eps) {
+  let wrap = document.getElementById('epHitsWrap');
+  if (!eps || !eps.length) {
+    if (wrap) wrap.hidden = true;
+    return;
+  }
+  if (!wrap) {
+    wrap = document.createElement('section');
+    wrap.id = 'epHitsWrap';
+    wrap.className = 'wrap';
+    wrap.innerHTML = '<div class="sect-title" id="epHitsTitle"></div><div class="card" id="epHitsList" style="padding:6px"></div>';
+    const anchor = $('#resultsMoreWrap');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(wrap, anchor);
+    else $('#resultsWrap').appendChild(wrap);
+  }
+  $('#epHitsTitle').textContent = `حلقات فيها «${q}» · ${eps.length}`;
+  const list = $('#epHitsList');
+  list.innerHTML = '';
+  eps.forEach((e, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'display:block;width:100%;text-align:start;padding:11px 12px;border-radius:14px;margin:2px 0;background:transparent';
+    b.innerHTML = `<div style="font-size:13.5px;font-weight:700;color:var(--blue900);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(e.title)}</div>`
+      + `<div style="font-size:11.5px;color:var(--ink3);margin-top:4px">${esc(e.show)}${e.date ? ' · ' + esc(e.date) : ''}</div>`;
+    b.addEventListener('click', () => openShow({ id: e.showId, title: e.show, art: e.art, cc: 'eg' }));
+    list.appendChild(b);
+  });
+  wrap.hidden = false;
 }
 
 /* A page with one card in the corner reads as unfinished, so a short result
@@ -1402,8 +1439,15 @@ function searchCatalog(q, limit = 40) {
   /* all the words first (precise), then any word (forgiving), then one-letter
      typos - each only when the pass before it found nothing */
   let hits = pass(false, true);
-  if (!hits.length) hits = pass(false, false);
-  if (!hits.length) hits = pass(true, false);
+  if (!hits.length) {
+    /* the forgiving pass still has to be about the person: for a multi-word
+       name most of the words must match, and at least one of them properly -
+       otherwise "صلاح ابو المجد" answered with anything carrying "ابو". */
+    const need = terms.length > 1 ? Math.max(1, Math.ceil(terms.length * 0.5)) : 1;
+    const strong = pass(false, false).filter((h) => h[1] >= 3 && h[0] >= need);
+    if (strong.length) hits = strong;
+  }
+  if (!hits.length && terms.length === 1) hits = pass(true, false).filter((h) => h[1] >= 1);
   if (!hits.length) return [];
   /* An Arabic query never sits above foreign-language rows while any Arabic
      show matches: the title's script is the only reliable language signal. */
