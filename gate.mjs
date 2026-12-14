@@ -326,11 +326,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       feats: feats.length, featLabels: feats.map((e) => (e.querySelector('.fp-act-lbl') || {}).textContent || ''),
       titleH: Math.round(tr.height), titleClamp: ts.webkitLineClamp, titleOverflow: ts.overflow,
       tbBg: getComputedStyle(document.querySelector('.tabbar')).backgroundColor, toastOverlaps: overlap,
+      sheetGlass: (() => { const el = document.getElementById('fullPlayer'); const c = getComputedStyle(el);
+        return { bg: c.backgroundColor, blur: c.backdropFilter || c.webkitBackdropFilter }; })(),
     };
   });
-  check('the small player is the whole design in a glass panel', layout.bg === 'rgba(247, 250, 255, 0.95)' && /blur/.test(layout.blur), layout.bg + ' / ' + layout.blur);
-  check('the small player sits fully above the tab bar with a gap', layout.gap >= 8, `${layout.gap}px gap`);
-  check('the vinyl thumbnail sits fully inside the panel', layout.discInside && layout.discW >= 64 && layout.discW <= 90, JSON.stringify({ w: layout.discW, inside: layout.discInside }));
+  check('the small player is the whole design in a glass panel', layout.bg === 'rgba(247, 250, 255, 0.78)' && /blur\(36px\)/.test(layout.blur), layout.bg + ' / ' + layout.blur);
+  check('the small player stays small, 225 to 248px tall', layout.panelH >= 225 && layout.panelH <= 248, `${layout.panelH}px`);
+  check('the panel meets the nav with nothing between them', layout.gap <= 1, `${layout.gap}px gap`);
+  check('the sheet is the same glass material', layout.sheetGlass.bg === layout.bg && layout.sheetGlass.blur === layout.blur, JSON.stringify(layout.sheetGlass));
+  check('the vinyl thumbnail sits fully inside the panel', layout.discInside && layout.discW >= 50 && layout.discW <= 64, JSON.stringify({ w: layout.discW, inside: layout.discInside }));
   check('the slim seek line and its two times show in the panel', layout.seekVisible && layout.seekW > 80 && layout.times.every((x) => /\d/.test(x)), JSON.stringify(layout.times));
   check('the transport is centred with the play in the middle, forward on its left and back on its right',
     layout.transport.playMid && layout.transport.fwdOnLeft, JSON.stringify(layout.transport));

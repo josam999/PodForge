@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-14T04:06:14Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-14T04:06:14Z">
+<meta name="podforge-build" content="2026-12-14T04:15:16Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-14T04:15:16Z">
 </head>
 <body>
 
@@ -180,11 +180,10 @@
 <div class="player" id="player" hidden>
   <div class="pmini" id="pMini">
     <div class="phead">
-      <div class="ptitle" id="pTitle">—</div>
-      <div class="psub" id="pSub"></div>
-    </div>
-
-    <div class="pnow">
+      <div class="pmeta">
+        <div class="ptitle" id="pTitle">—</div>
+        <div class="psub" id="pSub"></div>
+      </div>
       <div class="pdisc" id="pDisc">
         <img id="pArt" alt="" loading="lazy">
         <div class="pdisc-fallback" id="pArtFallback">
@@ -192,10 +191,11 @@
         </div>
         <div class="pdisc-hole"></div>
       </div>
-      <div class="pprog">
-        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="موضع الحلقة">
-        <div class="ptimes"><span id="tCur">0:00</span><span id="tDur">--:--</span></div>
-      </div>
+    </div>
+
+    <div class="pprog">
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="موضع الحلقة">
+      <div class="ptimes"><span id="tCur">0:00</span><span id="tDur">--:--</span></div>
     </div>
 
     <div class="ptransport">
@@ -351,6 +351,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-14T04:06:14Z"></script>
+<script src="js/app.js?v=2026-12-14T04:15:16Z"></script>
 </body>
 </html>
