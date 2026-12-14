@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T16:09:02Z';
+window.__podforgeBuild = '2026-12-14T16:10:51Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -498,6 +498,9 @@ async function runSearch(q) {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
     state.searchDegraded = !!data.degraded;
     renderEpisodeHits(q, data.episodes || []);
+    if (!(data.episodes || []).length) {
+      episodesDirect(q).then((eps) => { if (eps.length) renderEpisodeHits(q, eps); }).catch(() => {});
+    }
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
     const remote = (data.items || [])
@@ -509,7 +512,7 @@ async function runSearch(q) {
     finishSearch(q, all, local);
   } catch (err) {
     if (err.name === 'AbortError') return;
-    renderEpisodeHits(q, []);
+    episodesDirect(q).then((eps) => { if (eps.length) renderEpisodeHits(q, eps); }).catch(() => {});
     finishSearch(q, local, local);
   }
 }
@@ -546,6 +549,26 @@ function renderEpisodeHits(q, eps) {
     list.appendChild(b);
   });
   wrap.hidden = false;
+}
+
+/* When the worker comes back with no episodes, ask Apple from the phone. The
+   worker's egress address is throttled by Apple and the phone's is not, so the
+   same query that fails at the edge usually answers here. */
+async function episodesDirect(q) {
+  const url = 'https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=12&country=eg&term=' + encodeURIComponent(q);
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error('itunes ' + res.status);
+  const data = await res.json();
+  return (data.results || [])
+    .map((r) => ({
+      id: String(r.trackId || ''),
+      title: String(r.trackName || '').slice(0, 160),
+      show: String(r.collectionName || '').slice(0, 120),
+      showId: String(r.collectionId || ''),
+      art: String(r.artworkUrl100 || r.artworkUrl60 || ''),
+      date: String(r.releaseDate || '').slice(0, 10),
+    }))
+    .filter((e) => e.title && e.show && e.showId);
 }
 
 /* A page with one card in the corner reads as unfinished, so a short result
