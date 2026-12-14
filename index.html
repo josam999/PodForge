@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-14T04:20:15Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-14T04:20:15Z">
+<meta name="podforge-build" content="2026-12-14T05:07:25Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-14T05:07:25Z">
 </head>
 <body>
 
@@ -261,14 +261,27 @@
   </button>
 </nav>
 
+<div class="fp-dim" id="fpDim" hidden></div>
 <section class="fullplayer" id="fullPlayer" hidden aria-hidden="true">
-  <div class="fp-top">
+  <div class="fp-grab" id="fpGrab">
+    <span class="fp-grip" aria-hidden="true"></span>
     <button class="circ fp-home" id="fpHome" aria-label="رجوع للرئيسية">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7"/><path d="M6.5 10.6V19h11v-8.4"/></svg>
     </button>
-    <span class="fp-grip" aria-hidden="true"></span>
-    <div class="fp-from" id="fpFrom">بيتشغل دلوقتي</div>
-    <span class="fp-top-gap" aria-hidden="true"></span>
+  </div>
+
+  <div class="fp-disc-wrap" id="fpDiscWrap">
+    <div class="fp-disc-turn" id="discTurn">
+      <div class="vinyl" id="disc">
+        <div class="vinyl-art" id="discArt"></div>
+        <div class="vinyl-hole"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fp-titles">
+    <h1 id="fpTitle">—</h1>
+    <div id="fpShow">—</div>
   </div>
 
   <div class="fp-seek">
@@ -276,26 +289,12 @@
     <div class="fp-times"><span id="fpCur">0:00</span><span id="fpDur">--:--</span></div>
   </div>
 
-  <div class="fp-now">
-    <div class="vinyl" id="disc">
-      <div class="vinyl-art" id="discArt"></div>
-      <div class="vinyl-hole"></div>
-    </div>
-    <div class="fp-titles">
-      <h1 id="fpTitle">—</h1>
-      <div id="fpShow">—</div>
-    </div>
-  </div>
-
-  <div class="fp-stage">
-    <div class="fp-transport">
-      <button class="circ fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية"><span class="fp-num" dir="ltr">−15</span></button>
-      <button class="circ fp-btn play" id="fpPlay" aria-label="تشغيل">
-        <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-      </button>
-      <button class="circ fp-btn" id="fpFwd" aria-label="تقديم ١٥ ثانية"><span class="fp-num" dir="ltr">+15</span></button>
-    </div>
-
+  <div class="fp-transport">
+    <button class="circ fp-btn" id="fpBack" aria-label="رجوع ١٥ ثانية"><span class="fp-num" dir="ltr">−15</span></button>
+    <button class="circ fp-btn play" id="fpPlay" aria-label="تشغيل">
+      <svg id="fpPlayIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+    </button>
+    <button class="circ fp-btn" id="fpFwd" aria-label="تقديم ١٥ ثانية"><span class="fp-num" dir="ltr">+15</span></button>
   </div>
 
     <div class="fp-actions">
@@ -330,14 +329,15 @@
         <span class="fp-act-lbl">إغلاق</span>
       </div>
     </div>
+
   <div class="fp-vol" id="fpVol" hidden>
     <button class="fp-vol-step circ" id="fpVolDown" aria-label="اخفض الصوت">−</button>
     <svg class="fp-vol-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9.5h3L12 5v14L7 14.5H4z"/><path d="M16 9.2a4 4 0 0 1 0 5.6"/></svg>
     <input type="range" id="fpVolume" min="0" max="100" value="100" step="1" aria-label="الصوت">
     <button class="fp-vol-step circ" id="fpVolUp" aria-label="علّي الصوت">+</button>
   </div>
-
   <div class="fp-sleep" id="fpSleep" hidden></div>
+  <div class="fp-hidden" hidden><div class="fp-from" id="fpFrom">بيتشغل دلوقتي</div></div>
 </section>
 
 <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
@@ -351,6 +351,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-14T04:20:15Z"></script>
+<script src="js/app.js?v=2026-12-14T05:07:25Z"></script>
 </body>
 </html>

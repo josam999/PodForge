@@ -459,6 +459,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('the player screen opens from the mini bar', fp.open && !fp.hidden && fp.title.length > 2, JSON.stringify(fp));
 
+  const drawer = await page.evaluate(() => {
+    const el = document.getElementById('fullPlayer');
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const dim = document.getElementById('fpDim');
+    const dimCs = getComputedStyle(dim);
+    const box = (id) => document.getElementById(id).getBoundingClientRect();
+    return {
+      pct: +(r.height / innerHeight * 100).toFixed(1), bottomGap: Math.round(innerHeight - r.bottom),
+      radius: cs.borderTopLeftRadius + ' / ' + cs.borderTopRightRadius,
+      bg: cs.backgroundColor, blur: cs.backdropFilter || cs.webkitBackdropFilter,
+      dimShown: !dim.hidden && dim.classList.contains('on') && parseFloat(dimCs.opacity) > 0.2,
+      dimCoversPage: dimCs.position === 'fixed' && Math.round(dim.getBoundingClientRect().height) >= innerHeight,
+      grab: !!document.querySelector('.fp-grab .fp-grip'),
+      order: { discBeforeTitle: box('fpTitle').top >= (box('disc').top + box('disc').bottom) / 2,
+        titleBeforeSeek: box('fpSeek').top >= box('fpTitle').bottom - 2,
+        seekBeforeTransport: box('fpPlay').top >= box('fpSeek').bottom - 2,
+        transportBeforeFeatures: box('fpTimer').top >= box('fpPlay').bottom - 2 },
+      discW: Math.round(box('disc').width),
+    };
+  });
+  check('the player is a drawer, 62 to 68dvh, flush to the bottom of the screen',
+    drawer.pct >= 62 && drawer.pct <= 68 && drawer.bottomGap <= 1, JSON.stringify(drawer));
+  check('the drawer has rounded top corners and a grabber', /^26px/.test(drawer.radius) && drawer.grab, drawer.radius);
+  check('the drawer is the same glass as the small player',
+    drawer.bg === 'rgba(247, 250, 255, 0.78)' && /blur\(36px\)/.test(drawer.blur), drawer.bg + ' / ' + drawer.blur);
+  check('the page behind the drawer is dimmed, not hidden', drawer.dimShown && drawer.dimCoversPage);
+  check('the drawer stacks disc, title, seek, transport, features in that order',
+    Object.values(drawer.order).every(Boolean), JSON.stringify(drawer.order));
+  check('the disc is the big element in the drawer', drawer.discW >= 96, `${drawer.discW}px`);
+
   /* the skip is one number, shown the same in both views and moving the time the same way */
   const skipLabels = await page.evaluate(() => ({
     smallBack: (document.querySelector('#pBack .fp-num') || {}).textContent,
@@ -744,7 +775,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
 
   const discAngle = () => page.evaluate(() => {
-    const m = getComputedStyle(document.getElementById('disc')).transform;
+    const m = getComputedStyle(document.getElementById('discArt')).transform;
     if (!m || m === 'none') return 0;
     const nums2 = m.replace(/^matrix\(|\)$/g, '').split(',').map(Number);
     return (Math.atan2(nums2[1], nums2[0]) * 180) / Math.PI;
@@ -1036,6 +1067,74 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const afterClose = { sheet: await sheetShown(), mini: await miniShown() };
   check('the close circle hides the mini player and does not open the sheet',
     !afterClose.sheet && !afterClose.mini, JSON.stringify(afterClose));
+
+  /* ---- the disc is the control, and the drawer's own gesture ---- */
+  await page.evaluate(() => { const c = document.querySelector('#topGrid .card, #arGrid .card'); if (c) c.click(); });
+  await sleep(2200);
+  await page.evaluate(() => { const b = document.querySelector('#epList .ep .epplay'); if (b) b.click(); });
+  await sleep(2200);
+  await page.evaluate(() => document.querySelector('#pMini .phead').click());
+  await sleep(700);
+  const drawerOpen = await page.evaluate(() => !document.getElementById('fullPlayer').hidden);
+  const discPt = await page.evaluate(() => { const r = document.getElementById('fpDiscWrap').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; });
+  await page.evaluate(() => { document.getElementById('audio').currentTime = 30; });
+
+  await page.mouse.move(discPt.x, discPt.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) { await page.mouse.move(discPt.x - i * 12, discPt.y); await sleep(16); }
+  const during = await page.evaluate(() => ({
+    time: document.getElementById('audio').currentTime,
+    label: document.getElementById('fpCur').textContent,
+    open: !document.getElementById('fullPlayer').hidden,
+    rotated: getComputedStyle(document.getElementById('discTurn')).transform,
+  }));
+  await page.mouse.up();
+  await sleep(350);
+  const afterDrag = await page.evaluate(() => document.getElementById('audio').currentTime);
+  check('dragging the disc scrubs: the time moves on release, not during the drag',
+    drawerOpen && during.open && Math.abs(during.time - 30) < 2 && afterDrag > 40,
+    JSON.stringify({ during: { ...during, time: Math.round(during.time) }, afterDrag: Math.round(afterDrag) }));
+  check('the disc turns as it scrubs and the times follow live',
+    during.rotated !== 'none' && during.label !== '0:30', JSON.stringify({ rotated: during.rotated, label: during.label }));
+
+  await page.mouse.move(discPt.x, discPt.y);
+  await page.mouse.down();
+  await sleep(700);
+  const held = await page.evaluate(() => ({
+    paused: document.getElementById('audio').paused,
+    pressed: document.getElementById('fpDiscWrap').classList.contains('pressed'),
+  }));
+  await page.mouse.up();
+  await sleep(600);
+  const resumed = await page.evaluate(() => document.getElementById('audio').paused);
+  check('press and hold on the disc stops playback while the finger is down', held.paused && held.pressed, JSON.stringify(held));
+  check('releasing the disc carries on from where it was', !resumed, String(resumed));
+
+  const beforeTap = await page.evaluate(() => document.getElementById('audio').paused);
+  await page.mouse.click(discPt.x, discPt.y);
+  await sleep(450);
+  const afterTap = await page.evaluate(() => document.getElementById('audio').paused);
+  check('a short tap on the disc toggles play and pause', beforeTap !== afterTap, JSON.stringify({ beforeTap, afterTap }));
+  await page.evaluate(() => { if (document.getElementById('audio').paused) document.getElementById('audio').play().catch(() => {}); });
+  await sleep(200);
+
+  const stillOpen = await page.evaluate(() => !document.getElementById('fullPlayer').hidden);
+  const grabPt = await page.evaluate(() => { const r = document.querySelector('.fp-grab').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; });
+  await page.mouse.move(grabPt.x, grabPt.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) { await page.mouse.move(grabPt.x, grabPt.y + i * 26); await sleep(20); }
+  const midSwipe = await page.evaluate(() => ({ t: document.getElementById('fullPlayer').style.transform, open: document.getElementById('fullPlayer').classList.contains('open') }));
+  await page.mouse.up();
+  await sleep(700);
+  const closedBySwipe = await page.evaluate(() => document.getElementById('fullPlayer').hidden);
+  check('a scrub never closes the drawer, and dragging it down does', stillOpen && closedBySwipe, JSON.stringify({ stillOpen, closedBySwipe, grabPt, midSwipe }));
+
+  await page.evaluate(() => document.querySelector('#pMini .phead').click());
+  await sleep(600);
+  await page.mouse.click(12, 12);
+  await sleep(600);
+  const closedByDim = await page.evaluate(() => document.getElementById('fullPlayer').hidden);
+  check('tapping the dimmed page closes the drawer', closedByDim, String(closedByDim));
 
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);

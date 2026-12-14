@@ -574,7 +574,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
   box-shadow:0 10px 22px rgba(8,32,63,.18);
   will-change:transform;transform:translateZ(0);backdrop-filter:none;-webkit-backdrop-filter:none}
-.vinyl-art{position:absolute;inset:26%;border-radius:50%;overflow:hidden;background:var(--blue50);
+.vinyl-art{position:absolute;inset:26%;pointer-events:none;border-radius:50%;overflow:hidden;background:var(--blue50);
   box-shadow:none}
 .vinyl-art img{width:100%;height:100%;object-fit:cover}
 .vinyl-hole{position:absolute;inset:46%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
@@ -643,3 +643,44 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .player .psleep{display:none!important}
 .psleep{font-size:10.5px;font-weight:700;color:var(--blue700);text-align:center;padding:0 0 6px}
 
+
+/* ---------------- the drawer ----------------
+   The small player's panel, raised: the same frosted glass, the same circles,
+   the disc big in the middle. It covers the lower two thirds of the page and
+   the page behind it is dimmed, never hidden. */
+.fp-dim{position:fixed;inset:0;z-index:79;background:rgba(10,28,58,.34);
+  opacity:0;transition:opacity .24s ease}
+.fp-dim.on{opacity:1}
+.fp-dim[hidden]{display:none}
+.fullplayer{
+  inset:auto 0 0 0;top:auto;height:68dvh;max-height:68dvh;z-index:80;
+  border-radius:26px 26px 0 0;
+  background:rgba(247,250,255,.78);
+  -webkit-backdrop-filter:blur(36px) saturate(170%);backdrop-filter:blur(36px) saturate(170%);
+  border:1px solid rgba(255,255,255,.9);border-bottom:0;
+  box-shadow:0 -18px 44px rgba(12,40,90,.22), inset 0 1px 0 rgba(255,255,255,.9);
+  display:flex;flex-direction:column;gap:4px;
+  padding:4px 16px calc(var(--tabbar-h) + var(--safe-b));
+  transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.25,1);
+}
+.fullplayer.open{transform:none}
+.fullplayer[hidden]{display:none}
+.fp-grab{position:relative;display:flex;align-items:center;justify-content:center;
+  height:18px;flex:0 0 auto;touch-action:none;cursor:grab}
+.fp-grip{width:44px;height:4px;border-radius:99px;background:rgba(20,87,192,.24)}
+.fp-home{position:absolute;inset-inline-start:0;top:0;--circle-size:var(--circle-sm)}
+.fp-disc-wrap{flex:1 1 auto;min-height:0;display:grid;place-items:center;
+  touch-action:none;cursor:grab;padding:2px 0}
+.fp-disc-wrap:active{cursor:grabbing}
+.fp-disc-turn{height:100%;display:grid;place-items:center;will-change:transform;pointer-events:none}
+.fp-disc-wrap .vinyl{pointer-events:auto;height:100%;width:auto;aspect-ratio:1/1;max-width:min(56vw,240px);max-height:min(56vw,240px);
+  box-shadow:0 18px 40px rgba(8,32,63,.26), inset 0 0 0 6px rgba(255,255,255,.05);
+  transition:transform .12s ease-out, box-shadow .12s ease-out}
+.fp-disc-wrap.pressed .vinyl{transform:scale(.96);
+  box-shadow:0 8px 18px rgba(8,32,63,.32), inset 0 0 0 6px rgba(255,255,255,.12)}
+.fp-titles{text-align:center;padding:0 4px}
+.fp-titles h1{font-size:14.5px;line-height:1.24}
+.fp-seek{padding:0 2px}
+.fp-transport{justify-content:center;gap:22px}
+.fp-actions{padding:0}
+.fp-hidden{display:none!important}

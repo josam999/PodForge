@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T04:20:15Z';
+window.__podforgeBuild = '2026-12-14T05:07:25Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -885,6 +885,16 @@ function syncSmallLabels() {
     : 'تايمر نوم';
 }
 
+function paintPlayState(playing) {
+  const a = $('#pPlayIcon');
+  if (a) a.outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
+  const b = $('#fpPlayIcon');
+  if (b) b.outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="fpPlayIcon"');
+  $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
+  const fp = $('#fpPlay');
+  if (fp) fp.setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
+}
+
 function updatePlayer() {
   const playing = playingNow();
   syncDisc(playing);
@@ -943,6 +953,7 @@ function skip(sec) {
 }
 
 audio.addEventListener('timeupdate', () => {
+  if (state.scrubbing) return;
   if (state.current && !state.current.live) {
     const d = audio.duration || 0;
     const t = audio.currentTime || 0;
@@ -1365,20 +1376,136 @@ window.__podforge = { state, searchCatalog, downloadEpisode, playEpisode, openSh
  * ================================================================ */
 const fullPlayer = $('#fullPlayer');
 
+const fpDim = $('#fpDim');
 function openFullPlayer() {
   if (!state.current) return;
   syncFullPlayer();
   syncVolumeRow();
+  fpDim.hidden = false;
   fullPlayer.hidden = false;
+  fullPlayer.style.transform = '';
   fullPlayer.setAttribute('aria-hidden', 'false');
-  requestAnimationFrame(() => fullPlayer.classList.add('open'));
+  requestAnimationFrame(() => { fullPlayer.classList.add('open'); fpDim.classList.add('on'); });
 }
 
 function closeFullPlayer() {
   fullPlayer.classList.remove('open');
+  fullPlayer.style.transform = '';
+  fpDim.classList.remove('on');
   fullPlayer.setAttribute('aria-hidden', 'true');
-  setTimeout(() => { if (!fullPlayer.classList.contains('open')) fullPlayer.hidden = true; }, 210);
+  setTimeout(() => {
+    if (!fullPlayer.classList.contains('open')) { fullPlayer.hidden = true; fpDim.hidden = true; }
+  }, 300);
 }
+fpDim.addEventListener('click', closeFullPlayer);
+
+/* The drawer's own gesture: drag it down and it goes away. It only answers a
+   vertical drag that started outside the disc, so a scrub can never close it. */
+let drawerDrag = null;
+fullPlayer.addEventListener('pointerdown', (ev) => {
+  if (ev.target.closest('#fpDiscWrap')) return;
+  drawerDrag = { id: ev.pointerId, y0: ev.clientY, axis: null };
+});
+fullPlayer.addEventListener('pointermove', (ev) => {
+  if (!drawerDrag || ev.pointerId !== drawerDrag.id) return;
+  const dy = ev.clientY - drawerDrag.y0;
+  if (!drawerDrag.axis) {
+    if (Math.abs(dy) < 6) return;
+    drawerDrag.axis = dy > 0 ? 'y' : 'x';
+  }
+  if (drawerDrag.axis !== 'y') return;
+  ev.preventDefault();
+  fullPlayer.style.transform = `translateY(${Math.max(0, dy)}px)`;
+});
+const endDrawerDrag = (ev) => {
+  if (!drawerDrag || (ev && ev.pointerId !== drawerDrag.id)) return;
+  const dy = ev ? ev.clientY - drawerDrag.y0 : 0;
+  const wasVertical = drawerDrag.axis === 'y';
+  drawerDrag = null;
+  if (wasVertical && dy > 90) { closeFullPlayer(); return; }
+  fullPlayer.style.transform = '';
+};
+fullPlayer.addEventListener('pointerup', endDrawerDrag);
+fullPlayer.addEventListener('pointercancel', endDrawerDrag);
+
+/* ---- the disc is the control ----
+   Horizontal drag scrubs (left is forward, the way the RTL seek line runs),
+   press and hold stops playback while the finger is down, a tap toggles. The
+   axis is locked after a few pixels, so a drag never scrubs and closes at once. */
+const fpDiscWrap = $('#fpDiscWrap');
+const discTurn = $('#discTurn');
+let discScrubDeg = 0;
+let dg = null;
+
+function scrubPreview(target) {
+  const dur = audio.duration || 0;
+  if (!dur) return;
+  $('#fpCur').textContent = fmtTime(target);
+  $('#fpSeek').value = String(Math.round((target / dur) * 1000));
+}
+
+fpDiscWrap.addEventListener('pointerdown', (ev) => {
+  const c = state.current;
+  if (!c) return;
+  ev.stopPropagation();
+  try { fpDiscWrap.setPointerCapture(ev.pointerId); } catch (_) {}
+  state.scrubbing = true;
+  dg = {
+    id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, axis: null, moved: false,
+    live: !!c.live, dur: audio.duration || 0, base: audio.currentTime, target: audio.currentTime,
+    wasPlaying: !audio.paused && !audio.ended, held: false, pausedByHold: false, timer: 0,
+  };
+  dg.timer = setTimeout(() => {
+    if (!dg || dg.moved || dg.live) return;
+    dg.held = true;
+    fpDiscWrap.classList.add('pressed');
+    if (!audio.paused) { dg.pausedByHold = true; audio.pause(); syncDisc(false); paintPlayState(false); }
+  }, 320);
+});
+
+fpDiscWrap.addEventListener('pointermove', (ev) => {
+  if (!dg || ev.pointerId !== dg.id) return;
+  ev.stopPropagation();
+  const dx = ev.clientX - dg.x0;
+  const dy = ev.clientY - dg.y0;
+  if (!dg.axis) {
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    dg.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    if (dg.axis === 'x') { dg.moved = true; clearTimeout(dg.timer); }
+  }
+  if (dg.axis !== 'x' || dg.live || !dg.dur) return;
+  ev.preventDefault();
+  const span = Math.max(120, fpDiscWrap.getBoundingClientRect().width);
+  const reach = Math.min(dg.dur, 600);
+  const delta = (-dx / span) * reach;
+  dg.target = Math.min(dg.dur, Math.max(0, dg.base + delta));
+  discScrubDeg += -dx * 0.9;
+  discTurn.style.transform = `rotate(${discScrubDeg}deg)`;
+  scrubPreview(dg.target);
+});
+
+const endDisc = (ev) => {
+  if (!dg || (ev && ev.pointerId !== dg.id)) return;
+  clearTimeout(dg.timer);
+  const g = dg;
+  dg = null;
+  state.scrubbing = false;
+  try { fpDiscWrap.releasePointerCapture(g.id); } catch (_) {}
+  fpDiscWrap.classList.remove('pressed');
+  if (g.held) {
+    if (g.pausedByHold) { audio.play().catch(() => {}); syncDisc(true); paintPlayState(true); }
+    return;
+  }
+  if (g.axis === 'x' && g.dur) {
+    audio.currentTime = g.target;
+    syncFullPlayer();
+    updatePlayer();
+    return;
+  }
+  if (!g.moved && !g.axis) togglePlay();
+};
+fpDiscWrap.addEventListener('pointerup', endDisc);
+fpDiscWrap.addEventListener('pointercancel', endDisc);
 
 /* The disc turns on the compositor: one Web Animation on transform only, linear,
    so a speed change or a pause never restarts it and nothing repaints per frame.
@@ -1387,7 +1514,7 @@ const DISC_TURN_MS = 4000;
 let discAnims = [];
 function discAnimation() {
   if (discAnims.length) return discAnims[0];
-  const els = [$('#disc'), $('#pDisc')].filter((el) => el && typeof el.animate === 'function');
+  const els = [$('#discArt'), $('#pDisc')].filter((el) => el && typeof el.animate === 'function');
   discAnims = els.map((el) => el.animate(
     [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
     { duration: DISC_TURN_MS, iterations: Infinity, easing: 'linear' }
@@ -1449,10 +1576,12 @@ function syncFullPlayer() {
   $('#fpPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="fpPlayIcon"');
   const live = !!c.live;
   $('#fpSeek').disabled = live;
-  $('#fpDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
-  $('#fpCur').textContent = live ? '' : fmtTime(audio.currentTime);
-  if (!live && Number.isFinite(audio.duration) && audio.duration > 0) {
-    $('#fpSeek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+  if (!state.scrubbing) {
+    $('#fpDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
+    $('#fpCur').textContent = live ? '' : fmtTime(audio.currentTime);
+    if (!live && Number.isFinite(audio.duration) && audio.duration > 0) {
+      $('#fpSeek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+    }
   }
   $('#fpSpeedLbl').textContent = `سرعة ${state.speed}×`;
   const got = !!state.downloads[c.id];
