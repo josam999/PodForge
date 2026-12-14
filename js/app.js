@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T04:03:36Z';
+window.__podforgeBuild = '2026-12-14T04:06:14Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -793,8 +793,8 @@ function mediaSessionFor(meta) {
     });
     navigator.mediaSession.setActionHandler('play', () => audio.play());
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-    navigator.mediaSession.setActionHandler('seekbackward', () => skip(-15));
-    navigator.mediaSession.setActionHandler('seekforward', () => skip(30));
+    navigator.mediaSession.setActionHandler('seekbackward', () => skip(-SKIP_SEC));
+    navigator.mediaSession.setActionHandler('seekforward', () => skip(SKIP_SEC));
     navigator.mediaSession.setActionHandler('seekto', (d) => {
       if (Number.isFinite(d.seekTime)) audio.currentTime = d.seekTime;
     });
@@ -928,6 +928,15 @@ function togglePlay() {
   }
 }
 
+/* One number for the skip, drawn into both views, so the two can never disagree. */
+const SKIP_SEC = 15;
+function renderSkipLabels() {
+  document.querySelectorAll('#pBack .fp-num, #fpBack .fp-num').forEach((e) => { e.textContent = '−' + SKIP_SEC; });
+  document.querySelectorAll('#pFwd .fp-num, #fpFwd .fp-num').forEach((e) => { e.textContent = '+' + SKIP_SEC; });
+  document.querySelectorAll('#pBack, #fpBack').forEach((e) => e.setAttribute('aria-label', 'رجوع ' + SKIP_SEC + ' ثانية'));
+  document.querySelectorAll('#pFwd, #fpFwd').forEach((e) => e.setAttribute('aria-label', 'تقديم ' + SKIP_SEC + ' ثانية'));
+}
+
 function skip(sec) {
   if (!state.current || state.current.live) return;
   audio.currentTime = Math.max(0, Math.min((audio.duration || 0) - 0.5, audio.currentTime + sec));
@@ -993,8 +1002,9 @@ function closeMiniPlayer() {
   document.body.classList.remove('playing');
   document.documentElement.style.setProperty('--player-h', '0px');
 }
-$('#pBack').addEventListener('click', (ev) => { ev.stopPropagation(); skip(-15); });
-$('#pFwd').addEventListener('click', (ev) => { ev.stopPropagation(); skip(30); });
+$('#pBack').addEventListener('click', (ev) => { ev.stopPropagation(); skip(-SKIP_SEC); });
+$('#pFwd').addEventListener('click', (ev) => { ev.stopPropagation(); skip(SKIP_SEC); });
+renderSkipLabels();
 
 /* ---------------------------------------------------------------- *
  * Sheets: speed, sleep timer
@@ -1470,8 +1480,8 @@ $('#fpHome').addEventListener('click', () => {
   else if (typeof showView === 'function') showView('discover');
 });
 $('#fpPlay').addEventListener('click', togglePlay);
-$('#fpBack').addEventListener('click', () => skip(-15));
-$('#fpFwd').addEventListener('click', () => skip(15));
+$('#fpBack').addEventListener('click', () => skip(-SKIP_SEC));
+$('#fpFwd').addEventListener('click', () => skip(SKIP_SEC));
 $('#fpSeek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;

@@ -434,6 +434,43 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     title: document.getElementById('fpTitle').textContent,
   }));
   check('the player screen opens from the mini bar', fp.open && !fp.hidden && fp.title.length > 2, JSON.stringify(fp));
+
+  /* the skip is one number, shown the same in both views and moving the time the same way */
+  const skipLabels = await page.evaluate(() => ({
+    smallBack: (document.querySelector('#pBack .fp-num') || {}).textContent,
+    smallFwd: (document.querySelector('#pFwd .fp-num') || {}).textContent,
+    sheetBack: (document.querySelector('#fpBack .fp-num') || {}).textContent,
+    sheetFwd: (document.querySelector('#fpFwd .fp-num') || {}).textContent,
+  }));
+  check('both views show the same skip values, +15 and -15',
+    skipLabels.smallBack === skipLabels.sheetBack && skipLabels.smallFwd === skipLabels.sheetFwd
+    && /15/.test(skipLabels.smallFwd) && /15/.test(skipLabels.smallBack), JSON.stringify(skipLabels));
+
+  const skipMoves = await page.evaluate(async () => {
+    const a = document.getElementById('audio');
+    const at = (s) => { a.currentTime = s; };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    at(60);
+    document.getElementById('pFwd').click();
+    await wait(120);
+    const afterSmall = a.currentTime;
+    at(60);
+    document.getElementById('fpFwd').click();
+    await wait(120);
+    const afterSheet = a.currentTime;
+    at(60);
+    document.getElementById('pBack').click();
+    await wait(120);
+    const afterBack = a.currentTime;
+    at(60);
+    document.getElementById('fpBack').click();
+    await wait(120);
+    const afterBackSheet = a.currentTime;
+    return { afterSmall: Math.round(afterSmall), afterSheet: Math.round(afterSheet), afterBack: Math.round(afterBack), afterBackSheet: Math.round(afterBackSheet) };
+  });
+  check('the skip moves the same seconds in both views',
+    Math.abs(skipMoves.afterSmall - skipMoves.afterSheet) <= 1 && Math.abs(skipMoves.afterBack - skipMoves.afterBackSheet) <= 1
+    && skipMoves.afterSmall > 70 && skipMoves.afterBack < 50, JSON.stringify(skipMoves));
   check('the disc spins while audio plays', fp.discSpinning);
 
   const transport = await page.evaluate(() => {
