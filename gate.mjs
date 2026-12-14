@@ -294,6 +294,83 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('sleep timer shows a countdown', sleepState.shown && /تايمر/.test(sleepState.text), sleepState.text);
 
+  /* ---- the controls tell the truth ----
+     Pause, then start another episode from the list: the button and the disc
+     used to stay on "paused" while the audio played, because the paint trusted
+     a flag only the play button ever set. */
+  await page.evaluate(() => document.getElementById('pPlay').click());
+  await sleep(400);
+  const pausedFirst = await page.evaluate(() => ({
+    paused: document.getElementById('audio').paused,
+    label: document.getElementById('pPlay').getAttribute('aria-label'),
+  }));
+  await page.evaluate(() => document.querySelectorAll('#epList .ep .epplay')[1].click());
+  await sleep(2500);
+  const afterSwitch = await page.evaluate(() => ({
+    paused: document.getElementById('audio').paused,
+    label: document.getElementById('pPlay').getAttribute('aria-label'),
+    want: window.__podforge.state.wantPlaying,
+    rs: document.getElementById('audio').readyState,
+  }));
+  check('pausing then starting another episode paints playing again',
+    pausedFirst.paused && pausedFirst.label === 'تشغيل' && !afterSwitch.paused && afterSwitch.label === 'إيقاف مؤقت',
+    JSON.stringify({ pausedFirst, afterSwitch }));
+
+  /* ---- skip at the ends ---- */
+  const ends = await page.evaluate(async () => {
+    const a = document.getElementById('audio');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    a.currentTime = 2;
+    await wait(150);
+    document.getElementById('pBack').click();
+    await wait(200);
+    const back = a.currentTime;
+    const d = a.duration;
+    a.currentTime = Math.max(0, d - 3);
+    await wait(200);
+    document.getElementById('pFwd').click();
+    await wait(250);
+    return { back, after: a.currentTime, d };
+  });
+  check('-15 at the start of an episode stops at zero', ends.back >= 0 && ends.back < 1, JSON.stringify(ends));
+  check('+15 near the end never jumps backwards or past the end', ends.after > ends.d - 3 && ends.after <= ends.d + 0.01, JSON.stringify(ends));
+
+  const unknown = await page.evaluate(async () => {
+    const a = document.getElementById('audio');
+    a.currentTime = 30;
+    await new Promise((r) => setTimeout(r, 250));
+    const t0 = a.currentTime;
+    Object.defineProperty(a, 'duration', { configurable: true, get: () => NaN });
+    document.getElementById('pFwd').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const moved = a.currentTime;
+    delete a.duration;
+    return { t0, moved };
+  });
+  check('an episode whose duration is not known yet skips forward instead of snapping to the start',
+    unknown.moved >= unknown.t0 + 10, JSON.stringify(unknown));
+
+  /* ---- a dead audio URL ---- */
+  const dead = await page.evaluate(async () => {
+    await window.__podforge.playEpisode({ id: 'gate-dead-episode', title: 'حلقة مش موجودة', audio: 'https://josam999.github.io/PodForge/no-such-file.mp3' }, null);
+    await new Promise((r) => setTimeout(r, 5000));
+    const a = document.getElementById('audio');
+    return {
+      paused: a.paused,
+      label: document.getElementById('pPlay').getAttribute('aria-label'),
+      want: window.__podforge.state.wantPlaying,
+      toast: document.getElementById('toast').textContent,
+      spinner: document.getElementById('disc').classList.contains('spinning'),
+    };
+  });
+  check('a dead audio URL stops the disc and says the file will not open',
+    dead.want === false && dead.label === 'تشغيل' && !dead.spinner && /مش بيفتح/.test(dead.toast),
+    JSON.stringify(dead));
+
+  /* put the real episode back so the rest of the gate sees a normal player */
+  await page.evaluate(() => document.querySelector('#epList .ep .epplay').click());
+  await sleep(2000);
+
   const layout = await page.evaluate(() => {
     const pl = document.getElementById('player').getBoundingClientRect();
     const discEl = document.getElementById('pDisc');
@@ -360,6 +437,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
   const lib = await page.evaluate(() => document.querySelectorAll('#libSubs .card').length);
   check('library lists the subscription', lib >= 1, `${lib} cards`);
+
+  /* ---- a full phone: the subscription must not vanish without a word ---- */
+  await page.evaluate(() => document.querySelector('#libSubs .card').click());
+  await sleep(1500);
+  const quota = await page.evaluate(async () => {
+    const real = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = (k, v) => {
+      if (k === 'podforge.subs') throw new DOMException('full', 'QuotaExceededError');
+      return real(k, v);
+    };
+    const before = document.getElementById('subBtn').textContent.trim();
+    document.getElementById('subBtn').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const toast = document.getElementById('toast').textContent;
+    localStorage.setItem = real;
+    document.getElementById('subBtn').click();
+    await new Promise((r) => setTimeout(r, 300));
+    return { before, toast, after: document.getElementById('subBtn').textContent.trim() };
+  });
+  check('a full storage warns instead of losing the subscription silently', /مساحة/.test(quota.toast), JSON.stringify(quota));
 
   /* ---- radio ---- */
   await page.evaluate(() => document.querySelector('.tab[data-view="radio"]').click());
@@ -865,7 +962,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (rb) window.__podforgeBuild = rb;
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
-      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      ? Promise.resolve(new Response(JSON.stringify({ build: '2099-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
       : real(u, o));
     window.__pfCheckBuild();
   }, realBuild).catch(() => { /* the reload tears the context down, which is the point */ });
@@ -875,7 +972,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (rb) window.__podforgeBuild = rb;
     const real = window.fetch;
     window.fetch = (u, o) => (String(u).includes('/api/version')
-      ? Promise.resolve(new Response(JSON.stringify({ build: 'dummy-newer-build' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      ? Promise.resolve(new Response(JSON.stringify({ build: '2099-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
       : real(u, o));
     window.__pfCheckBuild();
   }, realBuild).catch(() => {});
@@ -885,7 +982,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}'); } catch { rec = {}; }
     return { reloads: Number(sessionStorage.getItem('podforge.reloads') || 0), guard: rec.build, tries: rec.tries };
   });
-  check('a newer build id reloads exactly once and then waits', reloadOnce.reloads === 1 && reloadOnce.guard === 'dummy-newer-build' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
+  check('a newer build id reloads exactly once and then waits',
+    reloadOnce.reloads === 1 && reloadOnce.guard === '2099-01-01T00:00:00Z' && reloadOnce.tries === 1, JSON.stringify(reloadOnce));
+
+  /* An older build on the worker is a deploy that has not caught up yet. It
+     used to trigger the same reload, so the app fought the CDN on every visit. */
+  await page.evaluate(() => {
+    sessionStorage.removeItem('podforge.reloadFor');
+    sessionStorage.removeItem('podforge.reloads');
+    const real = window.fetch;
+    window.fetch = (u, o) => (String(u).includes('/api/version')
+      ? Promise.resolve(new Response(JSON.stringify({ build: '2020-01-01T00:00:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      : real(u, o));
+    window.__pfCheckBuild();
+  }).catch(() => {});
+  await sleep(1500);
+  const olderBuild = await page.evaluate(() => Number(sessionStorage.getItem('podforge.reloads') || 0));
+  check('an older build id on the worker never reloads the app', olderBuild === 0, `${olderBuild} reloads`);
 
   /* ---- accounts: signup, code, sync, restore after a wipe ---- */
   const email = `gate+${Date.now()}@podforge.test`;
@@ -1170,6 +1283,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const closedByDim = await page.evaluate(() => document.getElementById('fullPlayer').hidden);
   check('tapping the dimmed page closes the drawer', closedByDim, String(closedByDim));
 
+  /* ---- a fresh download to play with the network off ---- */
+  await page.evaluate(async () => {
+    await window.__podforge.downloadEpisode(
+      { id: 'gate-offline-ep', title: 'حلقة أوفلاين', audio: 'https://download.samplelib.com/mp3/sample-3s.mp3', duration: 3 },
+      { title: 'اختبار', art: '' });
+  });
+  await sleep(1500);
+
   /* ---- offline reload ---- */
   await page.setOfflineMode(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -1182,6 +1303,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }));
   check('app still opens with the network off', offline.ready === '1' && offline.cards > 0, JSON.stringify(offline));
   check('service worker is controlling the page', offline.controlled);
+
+  /* ---- a download plays with the network off, read from IndexedDB ---- */
+  const heldBefore = await page.evaluate(() =>
+    Object.values(window.__podforge.state.downloads).filter((d) => d && d.blob).length);
+  check('the download list holds cards, not audio, in memory', heldBefore === 0, `${heldBefore} blobs in memory`);
+  const offlinePlay = await page.evaluate(async () => {
+    await window.__podforge.playEpisode(
+      { id: 'gate-offline-ep', title: 'حلقة أوفلاين', audio: 'https://download.samplelib.com/mp3/sample-3s.mp3' }, null);
+    await new Promise((r) => setTimeout(r, 1200));
+    const a = document.getElementById('audio');
+    return { src: (a.getAttribute('src') || '').slice(0, 12), paused: a.paused, rs: a.readyState };
+  });
+  check('a downloaded episode plays from IndexedDB with the network off',
+    offlinePlay.src.startsWith('blob:') && offlinePlay.rs >= 2, JSON.stringify(offlinePlay));
   await page.setOfflineMode(false);
 
   /* ---- no crashes ---- */

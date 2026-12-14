@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T05:16:37Z';
+window.__podforgeBuild = '2026-12-14T06:22:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -14,6 +14,12 @@ async function checkBuild() {
     const data = await res.json();
     const here = window.__podforgeBuild;
     if (!data || !data.build || !here || here === 'dev' || data.build === here) return;
+    // Only a NEWER build asks for a reload. A worker whose build key is older
+    // than the app is just a deploy that has not caught up; reloading for it
+    // would fight itself on every visit.
+    const hereAt = Date.parse(here);
+    const thereAt = Date.parse(data.build);
+    if (!Number.isFinite(hereAt) || !Number.isFinite(thereAt) || thereAt <= hereAt) return;
     // The Worker knows the build the moment it is pushed, but the CDN can take a
     // minute to serve it. So one reload per build per 45s, at most three tries:
     // a phone that comes back too early simply tries again on the next visit.
@@ -109,8 +115,10 @@ const readJson = (key, fallback) => {
 const writeJson = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* storage full or blocked */
+    /* storage full or blocked: the caller decides what to tell him */
+    return false;
   }
 };
 
@@ -654,7 +662,9 @@ function toggleSub(podcast) {
     state.subs = [podcast, ...state.subs].slice(0, 200);
     toast('بقى في اشتراكاتك');
   }
-  writeJson(K.subs, state.subs);
+  if (!writeJson(K.subs, state.subs)) {
+    toast('مساحة التخزين على الموبايل مليانة، الاشتراك مش هيفضل بعد ما تقفل التطبيق');
+  }
   const btn = $('#subBtn');
   if (btn) {
     const on = isSubscribed(podcast.id);
@@ -807,7 +817,17 @@ async function playEpisode(ep, podcast) {
   const id = ep.id;
   const dl = state.downloads[id];
   let src = safeHttp(ep.audio);
-  if (dl && dl.blob) src = URL.createObjectURL(dl.blob);
+  if (dl) {
+    if (!dl.blob) {
+      try {
+        const full = await idbGet(id);
+        if (full && full.blob) dl.blob = full.blob;
+      } catch {
+        /* fall back to the network copy */
+      }
+    }
+    if (dl.blob) src = URL.createObjectURL(dl.blob);
+  }
   if (!src) {
     toast('الحلقة دي مفيهاش ملف صوت');
     return;
@@ -840,7 +860,10 @@ async function playEpisode(ep, podcast) {
   try {
     await audio.play();
   } catch {
-    toast('دوس تشغيل تاني، المتصفح منع التشغيل التلقائي');
+    // A file that failed to load is not an autoplay block: the error handler
+    // owns that message and this one would overwrite it.
+    if (!audio.error) toast('دوس تشغيل تاني، المتصفح منع التشغيل التلقائي');
+    else state.wantPlaying = false;
   }
   updatePlayer();
 }
@@ -949,7 +972,13 @@ function renderSkipLabels() {
 
 function skip(sec) {
   if (!state.current || state.current.live) return;
-  audio.currentTime = Math.max(0, Math.min((audio.duration || 0) - 0.5, audio.currentTime + sec));
+  const d = audio.duration;
+  const from = audio.currentTime || 0;
+  // An episode whose duration is not known yet reports NaN: clamping to
+  // NaN - 0.5 sent the playhead back to 0, which reads as a bug to him.
+  const end = Number.isFinite(d) && d > 0 ? Math.max(0, d - 0.25) : Infinity;
+  const next = Math.max(0, Math.min(end, from + sec));
+  if (Number.isFinite(next) && next !== from) audio.currentTime = next;
 }
 
 audio.addEventListener('timeupdate', () => {
@@ -968,8 +997,9 @@ audio.addEventListener('timeupdate', () => {
   }
 });
 audio.addEventListener('loadedmetadata', updatePlayer);
-audio.addEventListener('play', updatePlayer);
+audio.addEventListener('play', () => { state.wantPlaying = true; updatePlayer(); });
 audio.addEventListener('pause', () => {
+  state.wantPlaying = false;
   updatePlayer();
   if (state.current) {
     state.progress[state.current.id] = { t: audio.currentTime || 0, d: audio.duration || 0, at: Date.now() };
@@ -977,16 +1007,35 @@ audio.addEventListener('pause', () => {
   }
 });
 audio.addEventListener('ended', () => {
+  state.wantPlaying = false;
   if (state.current) delete state.progress[state.current.id];
   writeJson(K.progress, state.progress);
   if (state.sleepEndOfEp) stopSleep();
   playNext();
   updatePlayer();
 });
+/* A dead or blocked audio URL fires error and nothing else: without this the
+   disc kept turning and the button kept offering pause on silence. */
 audio.addEventListener('error', () => {
   if (!state.current) return;
+  state.wantPlaying = false;
+  syncDisc(false);
+  updatePlayer();
+  syncFullPlayer();
   toast('الملف ده مش بيفتح. جرّب حلقة تانية أو المحطة.');
 });
+/* A slow host answers nothing at all for a long time; say so once, keep waiting. */
+let slowTimer = 0;
+function watchSlowLoad() {
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => {
+    if (state.current && audio.readyState < 3 && !audio.paused) toast('الحلقة بتاخد وقت في التحميل… استنى شوية');
+  }, 12000);
+}
+audio.addEventListener('loadstart', watchSlowLoad);
+audio.addEventListener('playing', () => clearTimeout(slowTimer));
+audio.addEventListener('canplay', () => clearTimeout(slowTimer));
+audio.addEventListener('error', () => clearTimeout(slowTimer));
 
 function playNext() {
   if (!state.current || state.current.kind !== 'episode') return;
@@ -1085,7 +1134,12 @@ setInterval(() => {
     stopSleep();
     toast('التايمر خلص، وقفت التشغيل');
   } else if (state.sleepUntil) {
-    updatePlayer();
+    // Only the countdown changes: repainting the whole player (icons, height
+    // read, disc) once a second is a stutter on a weak phone.
+    const left = fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000));
+    $('#pSleep').textContent = 'تايمر النوم: ' + left;
+    $('#fpSleep').textContent = 'تايمر النوم: ' + left;
+    $('#pTimerLbl').textContent = left;
   }
 }, 1000);
 
@@ -1113,6 +1167,20 @@ async function downloadEpisode(ep, podcast) {
     return;
   }
   try {
+    // Ask the browser how much room is left before pulling the whole file in.
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        const free = (est.quota || 0) - (est.usage || 0);
+        const want = Number(ep.bytes) || 0;
+        if (est.quota && free > 0 && want > free) {
+          toast('مفيش مساحة كفاية على الموبايل للحلقة دي. امسح تحميلات قديمة وجرّب تاني.');
+          return;
+        }
+      }
+    } catch {
+      /* no estimate: the write below still reports a full disk */
+    }
     const { blob } = await fetchAudio(ep.audio, (pct) => {
       if (pct >= 0) toast(`بينزّل… ${pct}%`);
     });
@@ -1134,7 +1202,10 @@ async function downloadEpisode(ep, podcast) {
     updatePlayer();
     if (state.view === 'show') renderEpisodes();
   } catch (err) {
-    toast('التحميل فشل. جرّب تاني.');
+    const quota = !!err && (err.name === 'QuotaExceededError' || /quota|storage/i.test(String(err.message || err.name || '')));
+    toast(quota
+      ? 'مفيش مساحة كفاية على الموبايل للتحميل ده. امسح تحميلات قديمة من حسابي وجرّب تاني.'
+      : 'التحميل فشل. جرّب تاني.');
   }
 }
 
@@ -1232,7 +1303,13 @@ async function loadDownloads() {
   try {
     const all = await idbAll();
     all.forEach((v) => {
-      if (v && v.id) state.downloads[v.id] = v;
+      // Only the card is kept in memory. The audio itself stays in IndexedDB
+      // and is read the moment he plays it: holding every downloaded episode
+      // as a blob is what makes a phone with a full library run out of memory.
+      if (v && v.id) {
+        const { blob, ...meta } = v;
+        state.downloads[v.id] = meta;
+      }
     });
   } catch {
     /* private mode */
@@ -1487,6 +1564,7 @@ function fxArm() {
   if (FX.muted) return;
   const ctx = fxCtx();
   if (!ctx) return;
+  clearTimeout(FX.idle);
   if (ctx.state === 'suspended') ctx.resume();
   FX.running = true;
 }
@@ -1520,6 +1598,16 @@ function fxStop(fade = 0.14) {
   if (!FX.ctx) { FX.running = false; return; }
   FX.master.gain.setTargetAtTime(0, FX.ctx.currentTime, Math.max(0.01, fade / 3));
   FX.running = false;
+  // Two looping sources and a live audio graph keep the phone awake and hold
+  // the audio session. Park the context once the fade is done.
+  clearTimeout(FX.idle);
+  FX.idle = setTimeout(() => {
+    try {
+      if (!FX.running && FX.ctx && FX.ctx.state === 'running') FX.ctx.suspend();
+    } catch {
+      /* older browsers */
+    }
+  }, 900);
 }
 
 /* ---- the disc is the control ----
@@ -1595,7 +1683,7 @@ fpDiscWrap.addEventListener('pointermove', (ev) => {
   if (!dgRaf) dgRaf = requestAnimationFrame(applyDiscFrame);
 }, { passive: false });
 
-const endDisc = (ev) => {
+const endDisc = (ev, allowTap = true) => {
   if (!dg || (ev && ev.pointerId !== dg.id)) return;
   clearTimeout(dg.timer);
   if (dgRaf) { cancelAnimationFrame(dgRaf); dgRaf = 0; }
@@ -1618,10 +1706,11 @@ const endDisc = (ev) => {
     return;
   }
   fxStop(0.08);
-  if (!g.moved && !g.axis) togglePlay();
+  if (allowTap && !g.moved && !g.axis) togglePlay();
 };
-fpDiscWrap.addEventListener('pointerup', endDisc);
-fpDiscWrap.addEventListener('pointercancel', endDisc);
+fpDiscWrap.addEventListener('pointerup', (ev) => endDisc(ev, true));
+/* a cancelled pointer (the browser took the gesture) must never toggle playback */
+fpDiscWrap.addEventListener('pointercancel', (ev) => endDisc(ev, false));
 
 /* the mute switch: one control, remembered */
 function paintMute() {
