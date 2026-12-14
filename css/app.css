@@ -668,7 +668,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-grab{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;
   height:18px;flex:0 0 auto;touch-action:none;cursor:grab}
 .fp-grip{width:44px;height:4px;border-radius:99px;background:rgba(20,87,192,.24)}
-.fp-home{position:absolute;inset-inline-start:0;top:-6px}
+.fp-close-top{position:absolute;inset-inline-start:0;top:-2px;--circle-size:var(--circle-sm);
+  --circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
 .fp-mute{position:absolute;inset-inline-start:42px;top:-2px;--circle-size:var(--circle-sm);
   --circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft)}
 .fp-mute.off{opacity:.45}
@@ -699,3 +700,17 @@ body.drawer-open .top,body.drawer-open .searchwrap{
   border-bottom-color:transparent!important;
   box-shadow:none!important;
 }
+
+/* the two chevrons that say the disc can be dragged: an affordance, not a button.
+   left points the way forward, right points back, the same way the RTL seek runs */
+.fp-disc-wrap{position:relative}
+.fp-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;
+  pointer-events:none;color:var(--blue700);opacity:0;transition:opacity .25s ease;z-index:1}
+.fp-arrow svg{width:26px;height:26px}
+.fp-arrow-back{inset-inline-start:2px}
+.fp-arrow-fwd{inset-inline-end:2px}
+.fullplayer.open .fp-arrow{opacity:.26}
+.fullplayer.open .fp-arrow.lit{opacity:.62}
+.fp-disc-wrap.held .fp-arrow{opacity:.1}
+.fullplayer.open .fp-arrow.nudge{opacity:.5}
+.ptransport{justify-content:center}

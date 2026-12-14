@@ -308,8 +308,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const tr = title.getBoundingClientRect();
     const cs = getComputedStyle(document.getElementById('player'));
     const pp = document.getElementById('pPlay').getBoundingClientRect();
-    const bk = document.getElementById('pBack').getBoundingClientRect();
-    const fw = document.getElementById('pFwd').getBoundingClientRect();
+    const transportCircles = Array.from(document.querySelectorAll('#player .ptransport .circ')).filter(vis);
     const t = document.getElementById('toast');
     const trc = t.getBoundingClientRect();
     const overlap = !t.hidden && !(trc.bottom <= pp.top || trc.top >= pp.bottom || trc.right <= pp.left || trc.left >= pp.right);
@@ -321,9 +320,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       circles: circles.length, circleIds: circles.map((e) => e.id).sort(),
       seekVisible: vis(document.getElementById('seek')), times: [document.getElementById('tCur').textContent, document.getElementById('tDur').textContent],
       seekW: Math.round(document.getElementById('seek').getBoundingClientRect().width),
-      transport: { backLeft: Math.round(bk.left), playLeft: Math.round(pp.left), fwdLeft: Math.round(fw.left),
-        playMid: Math.abs((pp.left + pp.right) / 2 - (pl.left + pl.right) / 2) <= 2,
-        fwdOnLeft: fw.left < bk.left },
+      transport: { count: transportCircles.length, ids: transportCircles.map((e) => e.id),
+        playMid: Math.abs((pp.left + pp.right) / 2 - (pl.left + pl.right) / 2) <= 2 },
       labelsInside: feats.every((e) => { const l = e.querySelector('.fp-act-lbl'); if (!l) return false; const lr = l.getBoundingClientRect(); return lr.bottom <= pl.bottom - 8; }),
       labelClearance: feats.map((e) => { const l = e.querySelector('.fp-act-lbl'); return l ? Math.round(pl.bottom - l.getBoundingClientRect().bottom) : null; }),
       feats: feats.length, featLabels: feats.map((e) => (e.querySelector('.fp-act-lbl') || {}).textContent || ''),
@@ -340,11 +338,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the sheet is the same glass material', layout.sheetGlass.bg === layout.bg && layout.sheetGlass.blur === layout.blur, JSON.stringify(layout.sheetGlass));
   check('the vinyl thumbnail sits fully inside the panel', layout.discInside && layout.discW >= 50 && layout.discW <= 64, JSON.stringify({ w: layout.discW, inside: layout.discInside }));
   check('the slim seek line and its two times show in the panel', layout.seekVisible && layout.seekW > 80 && layout.times.every((x) => /\d/.test(x)), JSON.stringify(layout.times));
-  check('the transport is centred with the play in the middle, forward on its left and back on its right',
-    layout.transport.playMid && layout.transport.fwdOnLeft, JSON.stringify(layout.transport));
+  check('the small player has no skip circles: the transport is the play circle alone, centred',
+    layout.transport.count === 1 && layout.transport.ids[0] === 'pPlay' && layout.transport.playMid, JSON.stringify(layout.transport));
   check('the five feature circles carry a label each, icons only',
     layout.feats === 5 && layout.featLabels.every((l) => l.trim().length > 0) && layout.featLabels.length === 5, JSON.stringify(layout.featLabels));
-  check('the panel holds exactly the eight circles of the design', layout.circles === 8, JSON.stringify(layout.circleIds));
+  check('the panel holds exactly the six circles of the design', layout.circles === 6, JSON.stringify(layout.circleIds));
   check('the episode title is clamped to two lines and never clipped', layout.titleClamp === '2' && layout.titleH <= 42, `${layout.titleH}px, clamp ${layout.titleClamp}`);
   check('bottom nav is opaque', layout.tbBg === 'rgb(255, 255, 255)', layout.tbBg);
   check('toast does not cover the small player', !layout.toastOverlaps, JSON.stringify(layout));
@@ -499,60 +497,63 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     Object.values(drawer.order).every(Boolean), JSON.stringify(drawer.order));
   check('the disc is the big element in the drawer', drawer.discW >= 170, `${drawer.discW}px`);
   check('the drawer carries a mute switch for the record sound', drawer.mute, String(drawer.mute));
+  const arrows = await page.evaluate(() => {
+    const d = document.getElementById('disc').getBoundingClientRect();
+    const pick = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const g = el.querySelector('svg');
+      return { w: Math.round(r.width), left: Math.round(r.left), right: Math.round(r.right),
+        midY: Math.round((r.top + r.bottom) / 2), stroke: g ? g.getAttribute('stroke-width') : null,
+        pe: cs.pointerEvents, bg: cs.backgroundColor, opacity: +cs.opacity };
+    };
+    const fwd = pick('.fp-arrow-fwd');
+    const back = pick('.fp-arrow-back');
+    const icon = document.querySelector('.fp-act svg');
+    return { fwd, back, discMid: Math.round((d.left + d.right) / 2), discMidY: Math.round((d.top + d.bottom) / 2),
+      iconStroke: icon ? icon.getAttribute('stroke-width') : null };
+  });
+  check('two chevrons sit outside the disc, forward on the left and back on the right, on the disc line',
+    arrows.fwd && arrows.back && arrows.fwd.right <= arrows.discMid && arrows.back.left >= arrows.discMid
+      && Math.abs(arrows.fwd.midY - arrows.discMidY) <= 2 && Math.abs(arrows.back.midY - arrows.discMidY) <= 2,
+    JSON.stringify(arrows));
+  check('the chevrons are an affordance, not buttons: no fill, no pointer, the icons\' stroke weight',
+    arrows.fwd.pe === 'none' && arrows.back.pe === 'none'
+      && /rgba\(0, 0, 0, 0\)|transparent/.test(arrows.fwd.bg) && /rgba\(0, 0, 0, 0\)|transparent/.test(arrows.back.bg)
+      && arrows.fwd.stroke === arrows.iconStroke && arrows.back.stroke === arrows.iconStroke,
+    JSON.stringify({ fwd: arrows.fwd, back: arrows.back, iconStroke: arrows.iconStroke }));
   check('the nav and the small player stay hidden behind the drawer', drawer.navHidden, String(drawer.navHidden));
 
-  /* the skip is one number, shown the same in both views and moving the time the same way */
-  const skipLabels = await page.evaluate(() => ({
-    smallBack: (document.querySelector('#pBack .fp-num') || {}).textContent,
-    smallFwd: (document.querySelector('#pFwd .fp-num') || {}).textContent,
-    sheetBack: (document.querySelector('#fpBack .fp-num') || {}).textContent,
-    sheetFwd: (document.querySelector('#fpFwd .fp-num') || {}).textContent,
+  /* no skip circles anywhere: the transport is the play circle alone in both views */
+  const noSkips = await page.evaluate(() => ({
+    gone: ['pBack', 'pFwd', 'fpBack', 'fpFwd'].every((id) => !document.getElementById(id)),
+    smallTransport: document.querySelectorAll('#player .ptransport .circ').length,
+    sheetTransport: document.querySelectorAll('#fullPlayer .fp-transport .circ').length,
+    sheetPlayOnly: (() => {
+      const t = document.querySelector('#fullPlayer .fp-transport');
+      const p = document.getElementById('fpPlay').getBoundingClientRect();
+      const b = t.getBoundingClientRect();
+      return Math.abs((p.left + p.right) / 2 - (b.left + b.right) / 2) <= 2;
+    })(),
   }));
-  check('both views show the same skip values, +15 and -15',
-    skipLabels.smallBack === skipLabels.sheetBack && skipLabels.smallFwd === skipLabels.sheetFwd
-    && /15/.test(skipLabels.smallFwd) && /15/.test(skipLabels.smallBack), JSON.stringify(skipLabels));
-
-  const skipMoves = await page.evaluate(async () => {
-    const a = document.getElementById('audio');
-    const at = (s) => { a.currentTime = s; };
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    at(60);
-    document.getElementById('pFwd').click();
-    await wait(120);
-    const afterSmall = a.currentTime;
-    at(60);
-    document.getElementById('fpFwd').click();
-    await wait(120);
-    const afterSheet = a.currentTime;
-    at(60);
-    document.getElementById('pBack').click();
-    await wait(120);
-    const afterBack = a.currentTime;
-    at(60);
-    document.getElementById('fpBack').click();
-    await wait(120);
-    const afterBackSheet = a.currentTime;
-    return { afterSmall: Math.round(afterSmall), afterSheet: Math.round(afterSheet), afterBack: Math.round(afterBack), afterBackSheet: Math.round(afterBackSheet) };
-  });
-  check('the skip moves the same seconds in both views',
-    Math.abs(skipMoves.afterSmall - skipMoves.afterSheet) <= 1 && Math.abs(skipMoves.afterBack - skipMoves.afterBackSheet) <= 1
-    && skipMoves.afterSmall > 70 && skipMoves.afterBack < 50, JSON.stringify(skipMoves));
+  check('no skip circles exist in either view, and the drawer transport is the play circle alone, centred',
+    noSkips.gone && noSkips.smallTransport === 1 && noSkips.sheetTransport === 1 && noSkips.sheetPlayOnly, JSON.stringify(noSkips));
   check('the disc spins while audio plays', fp.discSpinning);
 
   const transport = await page.evaluate(() => {
-    const back = document.getElementById('fpBack');
-    const fwd = document.getElementById('fpFwd');
     const play = document.getElementById('fpPlay');
     const close = document.getElementById('fpClose');
     const box = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top), r: cs.borderRadius, bg: cs.backgroundColor }; };
-    const b = box(back); const f = box(fwd); const pl = box(play); const cl = box(close);
+    const b = box(play); const f = box(play); const pl = box(play); const cl = box(close);
     return {
       back: b, fwd: f, play: pl, close: cl,
       volHidden: document.getElementById('fpVol').hidden,
       volDisplay: getComputedStyle(document.getElementById('fpVol')).display,
       sliders: document.querySelectorAll('#fullPlayer input[type=range]').length,
       visibleSliders: [...document.querySelectorAll('#fullPlayer input[type=range]')].filter((i) => i.getBoundingClientRect().height > 0).length,
-      closeIsBottom: cl.x < Math.min(b.x, f.x, pl.x) || cl.x > Math.max(b.x, f.x, pl.x),
+      closeIsBottom: cl.x < pl.x,
       notClipped: (() => {
         const fpEl = document.getElementById('fullPlayer');
         const inside = [...fpEl.querySelectorAll('button, input, h1')].every((el) => {
@@ -569,11 +570,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       sheetH: (() => { const f = document.getElementById('fullPlayer'); return { scroll: f.scrollHeight, client: f.clientHeight, scrollW: f.scrollWidth, clientW: f.clientWidth }; })(),
     };
   });
-  check('the transport buttons are filled circles of the same size',
-    transport.back.w === transport.back.h && transport.fwd.w === transport.fwd.h && transport.back.w === transport.fwd.w
-      && transport.play.w === transport.play.h && transport.play.w > transport.back.w
-      && /^50%|px$/.test(transport.back.r) && transport.back.bg !== 'rgba(0, 0, 0, 0)',
-    JSON.stringify({ back: transport.back, fwd: transport.fwd, play: transport.play }));
+  check('the play circle is round, filled and the largest circle in the drawer',
+    transport.play.w === transport.play.h && /^50%/.test(transport.play.r)
+      && transport.play.bg !== 'rgba(0, 0, 0, 0)' && transport.play.w >= 60,
+    JSON.stringify(transport.play));
   const topRight = await page.evaluate(() => {
     const pick = (el) => {
       const cs = getComputedStyle(el);
@@ -584,13 +584,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         stroke: g ? g.getAttribute('stroke-width') : null, right: Math.round(window.innerWidth - r.right), top: Math.round(r.top) };
     };
     const a = document.getElementById('fpHome');
-    const b = document.getElementById('fpClose');
+    const b = document.getElementById('fpMute');
     if (!a || !b) return { missing: true };
     const A = pick(a); const B = pick(b);
     return { a: A, b: B, rightSide: A.right <= 40, topSide: A.top >= 0,
-      same: A.w === B.w && A.bg === B.bg && A.radius === B.radius && A.border === B.border && A.shadow === B.shadow && A.stroke === B.stroke };
+      same: A.w === B.w && A.bg === B.bg && A.radius === B.radius && A.border === B.border && A.shadow === B.shadow && A.stroke === B.stroke
+        && Math.abs(A.top - B.top) <= 1 };
   });
-  check('the drawer\'s top-right circle is the close X, the same as the feature-row X',
+  check('the drawer\'s top-right X matches the mute circle exactly',
     !topRight.missing && topRight.rightSide && topRight.topSide && topRight.same, JSON.stringify(topRight));
 
   const layerTest = await page.evaluate(() => {
@@ -706,14 +707,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const cs = getComputedStyle(document.documentElement);
     const token = (n) => parseFloat(cs.getPropertyValue(n));
     const pairs = [
-      ['#fpBack', '--circle-lg'],
-      ['#fpFwd', '--circle-lg'],
       ['#fpPlay', '--circle-xl'],
       ['#fpClose', '--circle-md'],
-      ['#fpHome', '--circle-md'],
+      ['#fpHome', '--circle-sm'],
       ['#pPlay', '--circle-xl'],
-      ['#pBack', '--circle-lg'],
-      ['#pFwd', '--circle-lg'],
       ['#pClose', '--circle-md'],
       ['#pTimer', '--circle-md'],
       ['#pSubscribe', '--circle-md'],

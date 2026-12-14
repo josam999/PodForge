@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T07:37:58Z';
+window.__podforgeBuild = '2026-12-14T07:44:26Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -903,8 +903,6 @@ function updatePlayer() {
   syncSmallLabels();
   const live = state.current && state.current.live;
   $('#seek').disabled = !!live;
-  $('#pFwd').style.opacity = live ? '.35' : '1';
-  $('#pBack').style.opacity = live ? '.35' : '1';
   $('#tDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
   if (state.sleepUntil || state.sleepEndOfEp) {
     const left = state.sleepEndOfEp ? 'آخر الحلقة' : fmtTime(Math.max(0, (state.sleepUntil - Date.now()) / 1000));
@@ -941,10 +939,10 @@ function togglePlay() {
 /* One number for the skip, drawn into both views, so the two can never disagree. */
 const SKIP_SEC = 15;
 function renderSkipLabels() {
-  document.querySelectorAll('#pBack .fp-num, #fpBack .fp-num').forEach((e) => { e.textContent = '−' + SKIP_SEC; });
-  document.querySelectorAll('#pFwd .fp-num, #fpFwd .fp-num').forEach((e) => { e.textContent = '+' + SKIP_SEC; });
-  document.querySelectorAll('#pBack, #fpBack').forEach((e) => e.setAttribute('aria-label', 'رجوع ' + SKIP_SEC + ' ثانية'));
-  document.querySelectorAll('#pFwd, #fpFwd').forEach((e) => e.setAttribute('aria-label', 'تقديم ' + SKIP_SEC + ' ثانية'));
+  /* the visible skip circles are gone; the value lives on in the lock-screen
+     handlers, and this keeps any .fp-num that reappears honest */
+  document.querySelectorAll('.fp-num[data-skip="back"]').forEach((e) => { e.textContent = '−' + SKIP_SEC; });
+  document.querySelectorAll('.fp-num[data-skip="fwd"]').forEach((e) => { e.textContent = '+' + SKIP_SEC; });
 }
 
 function skip(sec) {
@@ -1013,8 +1011,6 @@ function closeMiniPlayer() {
   document.body.classList.remove('playing');
   document.documentElement.style.setProperty('--player-h', '0px');
 }
-$('#pBack').addEventListener('click', (ev) => { ev.stopPropagation(); skip(-SKIP_SEC); });
-$('#pFwd').addEventListener('click', (ev) => { ev.stopPropagation(); skip(SKIP_SEC); });
 renderSkipLabels();
 
 /* ---------------------------------------------------------------- *
@@ -1386,7 +1382,13 @@ function openFullPlayer() {
   fullPlayer.style.transform = '';
   fullPlayer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
-  fxCtx();
+  const fx = fxCtx();
+  if (fx && fx.state === 'suspended') fx.resume();
+  if (!localStorage.getItem('podforge.dragHint')) {
+    localStorage.setItem('podforge.dragHint', '1');
+    document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.add('nudge'));
+    setTimeout(() => document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('nudge')), 2000);
+  }
   requestAnimationFrame(() => { fullPlayer.classList.add('open'); fpDim.classList.add('on'); });
 }
 
@@ -1549,6 +1551,13 @@ function applyDiscFrame() {
     dg.lastLabel = t;
     $('#fpCur').textContent = fmtTime(dg.target);
   }
+  const step = dx - dg.lastDx;
+  if (Math.abs(step) > 0.5) {
+    const fwd = document.querySelector('.fp-arrow-fwd');
+    const back = document.querySelector('.fp-arrow-back');
+    if (fwd) fwd.classList.toggle('lit', step < 0);
+    if (back) back.classList.toggle('lit', step > 0);
+  }
   const dt = Math.max(8, t - dg.lastT);
   const speed = Math.abs(dx - dg.lastDx) / dt;
   dg.lastT = t;
@@ -1570,6 +1579,8 @@ fpDiscWrap.addEventListener('pointerdown', (ev) => {
     pausedByHold: false, held: false, timer: 0,
   };
   state.scrubbing = true;
+  fpDiscWrap.classList.add('held');
+  document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('lit'));
   fxArm();
   dg.timer = setTimeout(() => {
     if (!dg || dg.moved || dg.live) return;
@@ -1605,6 +1616,8 @@ const endDisc = (ev) => {
   state.scrubbing = false;
   try { fpDiscWrap.releasePointerCapture(g.id); } catch (_) {}
   fpDiscWrap.classList.remove('pressed');
+  fpDiscWrap.classList.remove('held');
+  document.querySelectorAll('.fp-arrow').forEach((a) => a.classList.remove('lit'));
   if (g.held) {
     fxSpinUp();
     if (g.pausedByHold) { audio.play().catch(() => {}); syncDisc(true); paintPlayState(true); }
@@ -1738,8 +1751,6 @@ $('#fpClose').addEventListener('click', closeFullPlayer);
 /* The drawer's top-right circle is the close, the same X as the feature row. */
 $('#fpHome').addEventListener('click', closeFullPlayer);
 $('#fpPlay').addEventListener('click', togglePlay);
-$('#fpBack').addEventListener('click', () => skip(-SKIP_SEC));
-$('#fpFwd').addEventListener('click', () => skip(SKIP_SEC));
 $('#fpSeek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;
