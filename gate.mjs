@@ -478,17 +478,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         seekBeforeTransport: box('fpPlay').top >= box('fpSeek').bottom - 2,
         transportBeforeFeatures: box('fpTimer').top >= box('fpPlay').bottom - 2 },
       discW: Math.round(box('disc').width),
+      navHidden: getComputedStyle(document.querySelector('.tabbar')).visibility === 'hidden'
+        && getComputedStyle(document.getElementById('player')).visibility === 'hidden',
     };
   });
-  check('the player is a drawer, 62 to 68dvh, flush to the bottom of the screen',
-    drawer.pct >= 62 && drawer.pct <= 68 && drawer.bottomGap <= 1, JSON.stringify(drawer));
+  check('the player is a drawer, 68 to 75dvh, flush to the bottom of the screen',
+    drawer.pct >= 68 && drawer.pct <= 75 && drawer.bottomGap <= 1, JSON.stringify(drawer));
   check('the drawer has rounded top corners and a grabber', /^26px/.test(drawer.radius) && drawer.grab, drawer.radius);
   check('the drawer is the same glass as the small player',
     drawer.bg === 'rgba(247, 250, 255, 0.78)' && /blur\(36px\)/.test(drawer.blur), drawer.bg + ' / ' + drawer.blur);
   check('the page behind the drawer is dimmed, not hidden', drawer.dimShown && drawer.dimCoversPage);
   check('the drawer stacks disc, title, seek, transport, features in that order',
     Object.values(drawer.order).every(Boolean), JSON.stringify(drawer.order));
-  check('the disc is the big element in the drawer', drawer.discW >= 96, `${drawer.discW}px`);
+  check('the disc is the big element in the drawer', drawer.discW >= 170, `${drawer.discW}px`);
+  check('the nav and the small player stay hidden behind the drawer', drawer.navHidden, String(drawer.navHidden));
 
   /* the skip is one number, shown the same in both views and moving the time the same way */
   const skipLabels = await page.evaluate(() => ({

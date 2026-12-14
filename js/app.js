@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T05:07:25Z';
+window.__podforgeBuild = '2026-12-14T05:10:25Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1385,6 +1385,7 @@ function openFullPlayer() {
   fullPlayer.hidden = false;
   fullPlayer.style.transform = '';
   fullPlayer.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('drawer-open');
   requestAnimationFrame(() => { fullPlayer.classList.add('open'); fpDim.classList.add('on'); });
 }
 
@@ -1394,7 +1395,11 @@ function closeFullPlayer() {
   fpDim.classList.remove('on');
   fullPlayer.setAttribute('aria-hidden', 'true');
   setTimeout(() => {
-    if (!fullPlayer.classList.contains('open')) { fullPlayer.hidden = true; fpDim.hidden = true; }
+    if (!fullPlayer.classList.contains('open')) {
+      fullPlayer.hidden = true;
+      fpDim.hidden = true;
+      document.body.classList.remove('drawer-open');
+    }
   }, 300);
 }
 fpDim.addEventListener('click', closeFullPlayer);

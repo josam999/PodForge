@@ -653,14 +653,14 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-dim.on{opacity:1}
 .fp-dim[hidden]{display:none}
 .fullplayer{
-  inset:auto 0 0 0;top:auto;height:68dvh;max-height:68dvh;z-index:80;
+  inset:auto 0 0 0;top:auto;height:74dvh;max-height:74dvh;z-index:80;
   border-radius:26px 26px 0 0;
   background:rgba(247,250,255,.78);
   -webkit-backdrop-filter:blur(36px) saturate(170%);backdrop-filter:blur(36px) saturate(170%);
   border:1px solid rgba(255,255,255,.9);border-bottom:0;
   box-shadow:0 -18px 44px rgba(12,40,90,.22), inset 0 1px 0 rgba(255,255,255,.9);
   display:flex;flex-direction:column;gap:4px;
-  padding:4px 16px calc(var(--tabbar-h) + var(--safe-b));
+  padding:4px 16px calc(10px + env(safe-area-inset-bottom,0px));
   transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.25,1);
 }
 .fullplayer.open{transform:none}
@@ -684,3 +684,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-transport{justify-content:center;gap:22px}
 .fp-actions{padding:0}
 .fp-hidden{display:none!important}
+
+/* while the drawer is up it owns the bottom of the screen: the nav and the small
+   player are behind it, so they stop ghosting through the glass underneath */
+body.drawer-open .tabbar,body.drawer-open #player{visibility:hidden}
