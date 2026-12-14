@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T17:22:33Z';
+window.__podforgeBuild = '2026-12-14T17:24:39Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -635,6 +635,10 @@ function renderPersonBlock(q, eps) {
   card.appendChild(chips);
   wrap.appendChild(card);
   wrap.hidden = false;
+  const emptyLine = $('#resultsEmpty');
+  if (emptyLine) emptyLine.hidden = true;
+  const empty = $('#resultsEmpty');
+  if (empty) empty.hidden = true;
 }
 
 /* Whatever the phone found directly is worth keeping: the worker stores it, so
