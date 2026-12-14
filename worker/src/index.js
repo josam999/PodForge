@@ -14,7 +14,7 @@
  *   GET /api/audio?u=..                      audio proxy (Range passthrough)
  */
 
-const VERSION = 'podforge-1';
+const VERSION = 'podforge-2';
 const UA = 'PodForge/1.0 (+https://josam999.github.io/PodForge/)';
 const RB = 'https://de1.api.radio-browser.info';
 
@@ -28,6 +28,45 @@ const CORS = {
 function withCors(res) {
   for (const k of Object.keys(CORS)) res.headers.set(k, CORS[k]);
   res.headers.set('X-PodForge-Version', VERSION);
+  return res;
+}
+
+/* ---- the shared guards -------------------------------------------------
+   Cloudflare reuses one isolate across requests in a colo, so a module-level
+   Map carries the short windows. The long ones (signups per address, failed
+   logins per address) live in KV so they survive a cold start. */
+const RL = new Map();
+function rateLimit(key, limit, windowMs) {
+  const now = Date.now();
+  if (RL.size > 4000) for (const [k, v] of RL) if (now - v.t > windowMs) RL.delete(k);
+  const rec = RL.get(key);
+  if (!rec || now - rec.t > windowMs) {
+    RL.set(key, { n: 1, t: now });
+    return { ok: true, retry: 0 };
+  }
+  rec.n += 1;
+  if (rec.n > limit) return { ok: false, retry: Math.ceil((rec.t + windowMs - now) / 1000) };
+  return { ok: true, retry: 0 };
+}
+
+const clientIp = (request) =>
+  request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
+
+/* the feed and audio proxies only answer requests that come from the app */
+const APP_HOSTS = new Set(['josam999.github.io', 'localhost', '127.0.0.1', '[::1]']);
+function appAsks(request) {
+  const raw = request.headers.get('Origin') || request.headers.get('Referer') || '';
+  if (!raw) return true;
+  try {
+    return APP_HOSTS.has(new URL(raw).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function tooMany(retry) {
+  const res = json({ error: 'slow', retry }, 0, 429);
+  res.headers.set('Retry-After', String(retry || 60));
   return res;
 }
 
@@ -53,6 +92,16 @@ async function fetchJson(url, ms) {
   const res = await fetchWithTimeout(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } }, ms);
   if (!res.ok) throw new Error('upstream ' + res.status);
   return res.json();
+}
+
+/* a feed that streams forever is not a feed: refuse anything past 8 MB */
+const MAX_TEXT = 8 * 1024 * 1024;
+async function readCapped(res, max = MAX_TEXT) {
+  const len = Number(res.headers.get('Content-Length') || 0);
+  if (len > max) throw new Error('upstream too large');
+  const text = await res.text();
+  if (text.length > max) throw new Error('upstream too large');
+  return text;
 }
 
 /** Serve from the edge cache, otherwise run producer() and store the result. */
@@ -317,7 +366,7 @@ async function feedRoute(url, req, ctx) {
       redirect: 'follow',
     }, 12000);
     if (!res.ok) throw new Error('feed ' + res.status);
-    const text = await res.text();
+    const text = await readCapped(res);
     if (!/<rss|<feed/i.test(text.slice(0, 2000))) throw new Error('not a feed');
     const feed = parseFeed(text);
     return json(feed, 1800);
@@ -382,6 +431,11 @@ export default {
       return json({ ok: true, service: 'PodForge edge', version: VERSION, routes: ['/api/search', '/api/top', '/api/lookup', '/api/feed', '/api/radio', '/api/audio'] }, 0);
     }
     if (path === '/api/health') return json({ ok: true, version: VERSION, now: new Date().toISOString() }, 0);
+    if (path === '/api/feed' || path === '/api/audio') {
+      if (!appAsks(request)) return json({ error: 'origin' }, 0, 403);
+      const gate = rateLimit(`proxy:${clientIp(request)}`, 120, 6e4);
+      if (!gate.ok) return tooMany(gate.retry);
+    }
     if (path === '/api/search') return searchPodcasts(url, request, ctx);
     if (path === '/api/top') return topPodcasts(url, request, ctx);
     if (path === '/api/lookup') return lookupPodcast(url, request, ctx);
@@ -505,24 +559,51 @@ async function readSubs(env, uid) {
   }
 }
 
+/* accounts that end in a test domain can be handed their own code back when
+   the gate key is present, so the sign-in path stays testable without mail */
+const TEST_MAIL = /@(example\.(com|org|net)|podforge\.test)$/i;
+
 async function authRoute(request, env, url) {
   const path = url.pathname;
+  const ip = clientIp(request);
+
+  /* two windows: a burst limit for every auth call, and a slow one for the
+     calls that write something new */
+  if (path === '/api/auth/login' || path === '/api/auth/signup') {
+    const gate = rateLimit(`auth:${ip}`, 20, 6e4);
+    if (!gate.ok) return tooMany(gate.retry);
+  }
+  if (path === '/api/auth/code' || path === '/api/auth/verify') {
+    const gate = rateLimit(`code:${ip}`, 10, 6e4);
+    if (!gate.ok) return tooMany(gate.retry);
+  }
 
   if (path === '/api/auth/signup' && request.method === 'POST') {
+    /* five accounts an hour from one address; a script cannot fill the store */
+    const signupKey = `signup:${ip}`;
+    let made = 0;
+    try {
+      made = Number(await env.PODFORGE.get(signupKey)) || 0;
+    } catch {
+      made = 0;
+    }
+    if (made >= 5) return tooMany(3600);
     const { email, password } = await jsonBody(request);
     const mail = String(email || '').trim().toLowerCase();
     if (!validEmail(mail)) return json({ error: 'email' }, 0, 400);
     if (typeof password !== 'string' || password.length < 8) return json({ error: 'password' }, 0, 400);
 
     const existing = await env.PODFORGE.get(`user:${mail}`);
-    if (existing) {
-      const user = JSON.parse(existing);
-      if (user.verified) return json({ error: 'exists' }, 0, 409);
-    }
+    if (existing) return json({ error: 'exists' }, 0, 409);
     const salt = randHex(16);
     const pass = await hashPassword(password, salt);
     const user = { email: mail, name: mail.split('@')[0], salt, pass, verified: true, at: Date.now() };
     await env.PODFORGE.put(`user:${mail}`, JSON.stringify(user));
+    try {
+      await env.PODFORGE.put(signupKey, String(made + 1), { expirationTtl: 3600 });
+    } catch {
+      /* a counter that cannot be written must not block a real signup */
+    }
     const token = await sessionFor(env, mail, mail);
     // Signing up does not wait on a mail provider. /api/auth/code and
     // /api/auth/verify stay wired for the day one exists, so it becomes a
@@ -543,7 +624,8 @@ async function authRoute(request, env, url) {
     await env.PODFORGE.put(`code:${mail}`, JSON.stringify({ hash: await sha256(code + mail), exp: Date.now() + 600000, tries: 0 }), { expirationTtl: 900 });
     const sent = await sendCode(env, mail, code);
     const gate = env.GATE_KEY && request.headers.get('X-PodForge-Gate') === env.GATE_KEY;
-    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate ? { gateCode: code } : {}) });
+    const testMail = TEST_MAIL.test(mail);
+    return json({ ok: true, sent: sent.sent, reason: sent.reason || null, ...(gate && testMail ? { gateCode: code } : {}) });
   }
 
   if (path === '/api/auth/verify' && request.method === 'POST') {
@@ -573,12 +655,32 @@ async function authRoute(request, env, url) {
   if (path === '/api/auth/login' && request.method === 'POST') {
     const { email, password } = await jsonBody(request);
     const mail = String(email || '').trim().toLowerCase();
+    /* eight wrong passwords in a quarter of an hour and the address waits */
+    const failKey = `fail:${mail}`;
+    let fails = 0;
+    try {
+      fails = Number(await env.PODFORGE.get(failKey)) || 0;
+    } catch {
+      fails = 0;
+    }
+    if (fails >= 8) return tooMany(900);
     const raw = await env.PODFORGE.get(`user:${mail}`);
     if (!raw) return json({ error: 'nouser' }, 0, 404);
     const user = JSON.parse(raw);
     if (!user.verified) return json({ error: 'unverified' }, 0, 403);
     const pass = await hashPassword(String(password || ''), user.salt);
-    if (pass !== user.pass) return json({ error: 'password' }, 0, 401);
+    if (pass !== user.pass) {
+      try {
+        await env.PODFORGE.put(failKey, String(fails + 1), { expirationTtl: 900 });
+      } catch {
+        /* same: never turn a counter failure into a login failure */
+      }
+      return json({ error: 'password' }, 0, 401);
+    }
+    try {
+      await env.PODFORGE.delete(failKey);
+    } catch {
+    }
     const token = await sessionFor(env, mail, mail);
     return json({ token, email: mail, name: user.name || mail.split('@')[0], subs: await readSubs(env, mail) });
   }
