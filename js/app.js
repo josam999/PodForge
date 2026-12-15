@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:18:00Z';
+window.__podforgeBuild = '2026-12-15T14:21:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -445,6 +445,12 @@ function feedFinish() {
   feedSetBusy('down', false);
   const end = $('#feedEnd');
   if (end) end.hidden = false;
+  /* the loaders are removed, not just hidden, so nothing can animate behind the
+     end line even if a stale timer fires */
+  ['#feedTop', '#feedBottom'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.hidden = true;
+  });
 }
 
 async function feedMore(dir) {
@@ -453,11 +459,20 @@ async function feedMore(dir) {
   feed.busy = true;
   feed.cooldown = Date.now() + 700;
   feedSetBusy(dir, true);
+  /* if the list ends while this batch is in flight, the end state wins and no
+     spinner is left behind */
+  const finishIfDone = () => {
+    if (feed.done) {
+      feedSetBusy('up', false);
+      feedSetBusy('down', false);
+    }
+  };
   const grid = $('#topGrid');
   try {
     /* the batch is usually ready in a few milliseconds; the spinner is held for
        a moment so pulling further reads as "loading", not as nothing happened */
     const [, ] = await Promise.all([feedFillPool(), new Promise((r) => setTimeout(r, 280))]);
+    if (feed.done) return;
     const batch = feed.pool.splice(0, FEED_BATCH);
     if (!batch.length) {
       feedFinish();
@@ -485,6 +500,7 @@ async function feedMore(dir) {
   } finally {
     feed.busy = false;
     feedSetBusy(dir, false);
+    finishIfDone();
   }
 }
 
