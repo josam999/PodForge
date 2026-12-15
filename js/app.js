@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T16:36:00Z';
+window.__podforgeBuild = '2026-12-15T16:50:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -43,6 +43,7 @@ const K = {
   auto: 'podforge.auto',
   latest: 'podforge.latest',
   radio: 'podforge.radio',
+  favs: 'podforge.favs',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -180,6 +181,7 @@ const state = {
   episodes: [],
   epAsc: false,
   radio: [],
+  favs: readJson(K.favs, []) || [],
   radioCountry: 'EG',
   subs: readJson(K.subs, []),
   progress: readJson(K.progress, {}),
@@ -1343,6 +1345,104 @@ function stationTile(st, cls = 'tlogo') {
 
 const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true"><path d="M9 6.5v11a1 1 0 0 0 1.5.86l8.2-5.5a1 1 0 0 0 0-1.72l-8.2-5.5A1 1 0 0 0 9 6.5z"/></svg>`;
 
+/* ---------------------------------------------------------------- *
+ * Saved stations
+ * A station he keeps is his, not the directory's: it lives on the device
+ * next to the podcast subscriptions, and it survives the directory dropping
+ * the station from its list.
+ * ---------------------------------------------------------------- */
+const favId = (st) => String((st && (st.id || st.url)) || '').trim();
+
+function isFav(st) {
+  const id = favId(st);
+  return !!id && (state.favs || []).some((f) => favId(f) === id);
+}
+
+function saveFavs() {
+  writeJson(K.favs, state.favs || []);
+  renderFavs();
+  paintFavButtons();
+}
+
+function toggleFav(st) {
+  const id = favId(st);
+  if (!id) return;
+  if (isFav(st)) {
+    state.favs = (state.favs || []).filter((f) => favId(f) !== id);
+    toast('شيلناها من محطاتك');
+  } else {
+    state.favs = [
+      {
+        id,
+        title: st.title || 'محطة',
+        url: st.url || '',
+        art: st.art || '',
+        tags: (st.tags || []).slice(0, 3),
+        country: st.country || '',
+        cc: st.cc || '',
+      },
+      ...(state.favs || []),
+    ].slice(0, 60);
+    toast('اتحفظت في محطاتك');
+  }
+  saveFavs();
+}
+
+/* Every star on screen reads its state from here, so a save made on a card
+   shows up on the player and in the list at once. */
+function paintFavButtons() {
+  $$('[data-fav]').forEach((el) => {
+    const id = el.dataset.fav;
+    const on = (state.favs || []).some((f) => favId(f) === id);
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const label = el.dataset.favLabel || 'مفضلة';
+    el.setAttribute('aria-label', on ? 'شيل من محطاتك' : label);
+    el.title = on ? 'شيل من محطاتك' : label;
+  });
+  const btn = $('#pFav');
+  if (btn) {
+    const st = state.current && state.current.station;
+    const on = !!st && isFav(st);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('#pFavLbl').textContent = on ? 'في محطاتك' : 'مفضلة';
+    btn.hidden = !st;
+  }
+}
+
+function renderFavs() {
+  const wrap = $('#favWrap');
+  const list = $('#favList');
+  if (!wrap || !list) return;
+  const favs = state.favs || [];
+  wrap.hidden = !favs.length;
+  $('#favCount').textContent = favs.length ? stationCount(favs.length) : '';
+  list.innerHTML = '';
+  favs.forEach((st) => {
+    const row = document.createElement('div');
+    row.className = 'favrow';
+    row.innerHTML = `
+      <button class="favplay" type="button" aria-label="شغّل ${esc(st.title)}">
+        ${stationTile(st, 'flogo')}
+        <span class="fbody">
+          <span class="fname">${esc(st.title)}</span>
+          <span class="ftags">${esc([...(st.tags || []), countryName(st)].filter(Boolean).join(' · ') || 'راديو')}</span>
+        </span>
+      </button>
+      <button class="favrm" type="button" data-rm="${esc(favId(st))}" aria-label="شيل ${esc(st.title)} من محطاتك">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>`;
+    guardLogo(row.querySelector('img'), st, 'flogo');
+    row.querySelector('.favplay').addEventListener('click', () => playStation(st));
+    row.querySelector('.favrm').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFav(st);
+    });
+    list.appendChild(row);
+  });
+}
+
 function renderRadio(items) {
   const grid = $('#radioGrid');
   const hero = $('#radioHero');
@@ -1367,8 +1467,17 @@ function renderRadio(items) {
         <span class="rname">${esc(first.title)}</span>
         <span class="rtags">${esc((first.tags || []).join(' · ') || [first.codec, first.bitrate ? first.bitrate + 'k' : ''].filter(Boolean).join(' · ') || 'راديو')}</span>
       </span>
-      <button class="rplay" type="button" aria-label="شغّل ${esc(first.title)}">${PLAY_ICON}</button>`;
+      <span class="hact">
+        <span class="sbtn" role="button" tabindex="0" data-fav="${esc(favId(first))}" data-fav-label="حفظ ${esc(first.title)}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 4.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L4.2 10.2l5.4-.8z"/></svg>
+        </span>
+        <button class="rplay" type="button" aria-label="شغّل ${esc(first.title)}">${PLAY_ICON}</button>
+      </span>`;
     guardLogo(hero.querySelector('img'), first, 'rlogo');
+    hero.querySelector('.sbtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFav(first);
+    });
     hero.onclick = () => playStation(first);
     heroWrap.hidden = false;
   }
@@ -1381,9 +1490,18 @@ function renderRadio(items) {
     const tags = [...(st.tags || []).slice(0, 2), countryName(st)].filter(Boolean).join(' · ');
     btn.innerHTML = `
       ${stationTile(st)}
+      <span class="sbtn" role="button" tabindex="0" data-fav="${esc(favId(st))}" data-fav-label="حفظ ${esc(st.title)}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 4.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L4.2 10.2l5.4-.8z"/></svg>
+      </span>
       <span class="tname">${esc(st.title)}</span>
       <span class="ttags">${esc(tags)}</span>`;
     guardLogo(btn.querySelector('img'), st, 'tlogo');
+    const star = btn.querySelector('.sbtn');
+    star.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleFav(st);
+    });
     btn.addEventListener('click', () => playStation(st));
     grid.appendChild(btn);
   });
@@ -1395,6 +1513,8 @@ function renderRadio(items) {
     strip.edges();
     if (rest.length > 1) strip.start();
   }
+  paintFavButtons();
+  renderFavs();
 }
 
 /* ---------------------------------------------------------------- *
@@ -1502,6 +1622,7 @@ function playStation(st) {
   state.wantPlaying = true;
   safePlay(() => toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية'));
   updatePlayer();
+  paintFavButtons();
 }
 
 function playingNow() {
@@ -2937,6 +3058,11 @@ $('#fpSeek').addEventListener('change', () => {
   audio.currentTime = (Number($('#fpSeek').value) / 1000) * d;
   paintSeek($('#fpSeek'), 16);
   syncFullPlayer();
+});
+$('#pFav').addEventListener('click', () => {
+  const st = state.current && state.current.station;
+  if (!st) return;
+  toggleFav(st);
 });
 $('#fpSpeed').addEventListener('click', () => $('#pSpeed').click());
 $('#fpTimer').addEventListener('click', () => $('#pTimer').click());
