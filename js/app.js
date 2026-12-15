@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:52:00Z';
+window.__podforgeBuild = '2026-12-15T14:00:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -407,6 +407,7 @@ function renderChips() {
     b.addEventListener('click', () => {
       $('#q').value = s;
       $('#clearQ').hidden = false;
+      $('#searchPanel').hidden = true;
       runSearch(s);
     });
     wrap.appendChild(b);
@@ -509,6 +510,8 @@ function onSearch() {
   $('#clearQ').hidden = !q;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
+    if (q) $('#searchPanel').hidden = true;
+    else if (document.activeElement === $('#q')) $('#searchPanel').hidden = false;
     if (state.view === 'radio') runRadioSearch(q);
     else runSearch(q);
   }, 320);
@@ -1811,6 +1814,34 @@ async function loadDownloads() {
 /* ---------------------------------------------------------------- *
  * Wiring
  * ---------------------------------------------------------------- */
+/* Tapping the field opens the quick searches; typing or leaving closes them. */
+const searchPanel = $('#searchPanel');
+let panelCloseTimer = 0;
+function openSearchPanel() {
+  clearTimeout(panelCloseTimer);
+  if (searchPanel && !$('#q').value.trim()) searchPanel.hidden = false;
+}
+function closeSearchPanel() {
+  clearTimeout(panelCloseTimer);
+  if (searchPanel) searchPanel.hidden = true;
+}
+$('#q').addEventListener('focus', openSearchPanel);
+$('#q').addEventListener('click', openSearchPanel);
+$('#q').addEventListener('blur', () => {
+  clearTimeout(panelCloseTimer);
+  panelCloseTimer = setTimeout(closeSearchPanel, 200);
+});
+if (searchPanel) {
+  /* keep the field focused while a chip is being tapped */
+  searchPanel.addEventListener('pointerdown', (ev) => ev.preventDefault());
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && searchPanel && !searchPanel.hidden) {
+    closeSearchPanel();
+    $('#q').blur();
+  }
+});
+
 $('#q').addEventListener('input', onSearch);
 $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -1822,6 +1853,8 @@ $('#q').addEventListener('keydown', (e) => {
 $('#clearQ').addEventListener('click', () => {
   $('#q').value = '';
   $('#clearQ').hidden = true;
+  $('#q').focus();
+  openSearchPanel();
   if (state.view === 'radio') loadRadio();
   else runSearch('');
 });
