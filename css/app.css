@@ -970,6 +970,9 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   display:flex;align-items:center;justify-content:center;gap:var(--sp-8);
   padding:var(--sp-14) 0;font-size:12px;font-weight:700;color:var(--ink3);
 }
+/* the class sets display, which beats the browser's own rule for [hidden] -
+   without this the loader stayed on screen behind the end line */
+.feedmore[hidden],.feedend[hidden]{display:none}
 .feedmore .spin{
   width:16px;height:16px;border-radius:50%;flex:none;
   border:2px solid rgba(20,87,192,.22);border-top-color:var(--blue600);
