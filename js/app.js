@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:12:00Z';
+window.__podforgeBuild = '2026-12-15T14:18:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -287,6 +287,7 @@ function podcastCard(p) {
   const btn = document.createElement('button');
   btn.className = 'card';
   btn.type = 'button';
+  if (p.id) btn.dataset.id = String(p.id);
   btn.innerHTML = `
     <div class="art">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : artFallback()}</div>
     <div class="ct">${esc(p.title)}</div>
@@ -391,6 +392,126 @@ function skeletons(target, n = 6) {
     target.appendChild(d);
   }
 }
+
+/* ---------------------------------------------------------------- *
+ * المزيد من البودكاست - the main page keeps going at both ends
+ *
+ * One queue feeds both directions: pulling past the bottom appends the next
+ * batch, pulling past the top puts the next batch above the first card and
+ * shifts the scroll by exactly the height it added, so nothing jumps under the
+ * finger. When the queue runs out it says so once and stops, rather than
+ * spinning forever.
+ * ---------------------------------------------------------------- */
+const FEED_BATCH = 12;
+const feed = { pool: [], used: new Set(), busy: false, done: false, cooldown: 0, filled: false };
+
+/* The pool starts from the catalog that is already on the phone, so the first
+   batch is instant; the chart's longer list drops in behind it for later
+   batches without ever holding the spinner open. */
+const FEED_MAX = 240;
+async function feedFillPool() {
+  if (feed.filled) return;
+  feed.filled = true;
+  document.querySelectorAll('#topGrid .card').forEach((c) => c.dataset.id && feed.used.add(c.dataset.id));
+  const seen = new Set();
+  const take = (p) => {
+    const k = String(p.id || p.title || '');
+    if (!k || seen.has(k) || feed.used.has(k)) return false;
+    seen.add(k);
+    return true;
+  };
+  const arabic = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc));
+  feed.pool = [...arabic, ...state.catalog].filter(take).slice(0, FEED_MAX);
+  api('/api/top', { cc: 'eg', limit: 100 })
+    .then((data) => {
+      const extra = (data.items || []).map((p) => ({ ...p, cc: 'eg' })).filter(take);
+      if (extra.length) feed.pool = [...extra, ...feed.pool].slice(0, FEED_MAX);
+    })
+    .catch(() => {
+      /* the catalog is enough on its own */
+    });
+}
+
+function feedSetBusy(which, on) {
+  const top = $('#feedTop');
+  const bottom = $('#feedBottom');
+  if (which === 'up' && top) top.hidden = !on;
+  if (which === 'down' && bottom) bottom.hidden = !on;
+}
+
+function feedFinish() {
+  feed.done = true;
+  feedSetBusy('up', false);
+  feedSetBusy('down', false);
+  const end = $('#feedEnd');
+  if (end) end.hidden = false;
+}
+
+async function feedMore(dir) {
+  if (feed.busy || feed.done) return;
+  if (Date.now() < feed.cooldown) return;
+  feed.busy = true;
+  feed.cooldown = Date.now() + 700;
+  feedSetBusy(dir, true);
+  const grid = $('#topGrid');
+  try {
+    /* the batch is usually ready in a few milliseconds; the spinner is held for
+       a moment so pulling further reads as "loading", not as nothing happened */
+    const [, ] = await Promise.all([feedFillPool(), new Promise((r) => setTimeout(r, 280))]);
+    const batch = feed.pool.splice(0, FEED_BATCH);
+    if (!batch.length) {
+      feedFinish();
+      return;
+    }
+    const cards = batch.map((p) => {
+      if (p.id) feed.used.add(String(p.id));
+      return podcastCard(p);
+    });
+    if (dir === 'down') {
+      const frag = document.createDocumentFragment();
+      cards.forEach((c) => frag.appendChild(c));
+      grid.appendChild(frag);
+    } else {
+      const before = document.documentElement.scrollHeight;
+      const y = window.scrollY;
+      const frag = document.createDocumentFragment();
+      cards.forEach((c) => frag.appendChild(c));
+      grid.insertBefore(frag, grid.firstChild);
+      /* keep the card he is looking at exactly where it was */
+      const grew = document.documentElement.scrollHeight - before;
+      if (grew > 0) window.scrollTo({ top: y + grew, behavior: 'auto' });
+    }
+    if (!feed.pool.length) feedFinish();
+  } finally {
+    feed.busy = false;
+    feedSetBusy(dir, false);
+  }
+}
+
+let feedTick = 0;
+let feedArmedTop = false;
+window.addEventListener(
+  'scroll',
+  () => {
+    if (feedTick || feed.done || feed.busy) return;
+    if (state.view !== 'discover') return;
+    feedTick = requestAnimationFrame(() => {
+      feedTick = 0;
+      const doc = document.documentElement;
+      /* he has to have gone down the page before pulling back up counts as
+         asking for more, so opening the page does not fetch on its own */
+      if (window.scrollY > 400) feedArmedTop = true;
+      const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 260;
+      const atTop = window.scrollY <= 4 && feedArmedTop;
+      if (atBottom) feedMore('down');
+      else if (atTop) {
+        feedArmedTop = false;
+        feedMore('up');
+      }
+    });
+  },
+  { passive: true }
+);
 
 /* ---------------------------------------------------------------- *
  * Discover
