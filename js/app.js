@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:12:00Z';
+window.__podforgeBuild = '2026-12-15T13:14:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1125,6 +1125,31 @@ function wireStrip(el, every = 4500) {
 
 const stationCount = (n) => (n === 1 ? 'محطة واحدة' : n === 2 ? 'محطتين' : n <= 10 ? `${n} محطات` : `${n} محطة`);
 const RADIO_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="30" height="30" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 4"/><circle cx="8.5" cy="14" r="1.6"/><path d="M14 12.5h4M14 16h4"/></svg>`;
+/* Most station favicons in the directory are dead or plain http, which a page
+   on https refuses to show - so every station gets a real tile of its own: a
+   deep blue in the app's family with the station's initials. A working logo
+   still wins when there is one. */
+const STATION_HUES = [[20, 87, 192], [15, 63, 134], [16, 105, 160], [28, 96, 178], [12, 82, 150], [22, 120, 172]];
+function stationInitials(name) {
+  const clean = String(name || '').replace(/^(إذاعة|راديو|محطة)\s+/g, '').trim();
+  const words = clean.split(/\s+/).filter(Boolean).slice(0, 2);
+  const ini = words.map((w) => Array.from(w)[0]).join('');
+  return (ini || clean.slice(0, 2) || '؟').toUpperCase();
+}
+function stationTile(st, cls = 'tlogo') {
+  const name = String(st.title || '');
+  const art = safeHttp(st.art);
+  const usable = art && art.startsWith('https:');
+  const h = Array.from(name).reduce((a, c) => a + (c.codePointAt(0) || 0), 0) % STATION_HUES.length;
+  const [r, g, b] = STATION_HUES[h];
+  const bg = `background:linear-gradient(155deg,rgb(${r},${g},${b}) 0%,rgb(${Math.max(r - 26, 0)},${Math.max(g - 22, 0)},${Math.max(b - 14, 0)}) 100%)`;
+  const ini = `<span class="ini">${esc(stationInitials(name))}</span>`;
+  const inner = usable
+    ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : ini;
+  return `<span class="${cls}" style="${usable ? '' : bg}">${inner}<span class="dot"></span></span>`;
+}
+
 const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true"><path d="M9 6.5v11a1 1 0 0 0 1.5.86l8.2-5.5a1 1 0 0 0 0-1.72l-8.2-5.5A1 1 0 0 0 9 6.5z"/></svg>`;
 
 function renderRadio(items) {
@@ -1143,7 +1168,7 @@ function renderRadio(items) {
   } else {
     const art = safeHttp(first.art);
     hero.innerHTML = `
-      <span class="rlogo">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : RADIO_ICON}</span>
+      ${stationTile(first, 'rlogo')}
       <span class="rbody">
         <span class="rkicker"><span class="dot"></span>بث مباشر${countryName(first) ? ` · ${esc(countryName(first))}` : ''}</span>
         <span class="rname">${esc(first.title)}</span>
@@ -1151,7 +1176,7 @@ function renderRadio(items) {
       </span>
       <button class="rplay" type="button" aria-label="شغّل ${esc(first.title)}">${PLAY_ICON}</button>`;
     const im = hero.querySelector('img');
-    if (im) im.addEventListener('error', () => { im.replaceWith(document.createRange().createContextualFragment(RADIO_ICON)); });
+    if (im) im.addEventListener('error', () => { im.closest('.rlogo').outerHTML = stationTile({ ...first, art: '' }, 'rlogo'); });
     hero.onclick = () => playStation(first);
     heroWrap.hidden = false;
   }
@@ -1163,11 +1188,11 @@ function renderRadio(items) {
     const art = safeHttp(st.art);
     const tags = [...(st.tags || []).slice(0, 2), countryName(st)].filter(Boolean).join(' · ');
     btn.innerHTML = `
-      <span class="tlogo">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : RADIO_ICON}<span class="dot"></span></span>
+      ${stationTile(st)}
       <span class="tname">${esc(st.title)}</span>
       <span class="ttags">${esc(tags)}</span>`;
     const im = btn.querySelector('img');
-    if (im) im.addEventListener('error', () => im.remove());
+    if (im) im.addEventListener('error', () => { im.closest('.tlogo').outerHTML = stationTile({ ...st, art: '' }); });
     btn.addEventListener('click', () => playStation(st));
     grid.appendChild(btn);
   });
