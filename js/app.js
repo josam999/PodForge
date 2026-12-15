@@ -1,13 +1,19 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T17:18:00Z';
+window.__podforgeBuild = '2026-12-15T17:50:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
    it runs on load and whenever the tab comes back to the foreground. */
 const BUILD_API = 'https://podforge-api.josami0001.workers.dev/api/version';
+let pendingReload = false;
 async function checkBuild() {
+  /* A reload would cut the audio, so a new build waits until nothing plays. */
+  if (audio && audio.src && !audio.paused) {
+    pendingReload = true;
+    return;
+  }
   try {
     const res = await fetch(BUILD_API, { cache: 'no-store' });
     if (!res.ok) return;
@@ -1576,14 +1582,58 @@ function setPlayerMeta({ title, sub, art }) {
   requestAnimationFrame(syncPlayerHeight);
 }
 
+/* The notification and the lock screen read three things from us: the metadata,
+   the playback state, and the position. The type on the artwork has to match the
+   real file or some Android builds drop the image, and a live stream must never
+   be given a position. */
+const artMime = (u) => {
+  const path = String(u || '').split('?')[0].toLowerCase();
+  if (path.endsWith('.png')) return 'image/png';
+  if (path.endsWith('.webp')) return 'image/webp';
+  if (path.endsWith('.gif')) return 'image/gif';
+  return 'image/jpeg';
+};
+
+function syncPositionState() {
+  if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') return;
+  try {
+    const live = !!(state.current && state.current.live);
+    const d = audio.duration;
+    if (live || !Number.isFinite(d) || d <= 0) {
+      navigator.mediaSession.setPositionState();
+      return;
+    }
+    const pos = Math.min(Math.max(audio.currentTime || 0, 0), d);
+    navigator.mediaSession.setPositionState({
+      duration: d,
+      playbackRate: audio.playbackRate || 1,
+      position: pos,
+    });
+  } catch {
+    /* a browser that does not take position state must not break playback */
+  }
+}
+
+function syncPlaybackState() {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    if (!audio.currentSrc && !audio.src) navigator.mediaSession.playbackState = 'none';
+    else navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+  } catch {
+    /* ignore */
+  }
+  syncPositionState();
+}
+
 function mediaSessionFor(meta) {
   if (!('mediaSession' in navigator)) return;
   try {
+    const art = safeHttp(meta.art);
     navigator.mediaSession.metadata = new MediaMetadata({
       title: meta.title || 'PodForge',
       artist: meta.sub || '',
       album: 'PodForge',
-      artwork: safeHttp(meta.art) ? [{ src: safeHttp(meta.art), sizes: '512x512', type: 'image/jpeg' }] : [],
+      artwork: art ? [{ src: art, sizes: '512x512', type: artMime(art) }] : [],
     });
     navigator.mediaSession.setActionHandler('play', () => safePlay());
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
@@ -1592,11 +1642,29 @@ function mediaSessionFor(meta) {
     navigator.mediaSession.setActionHandler('seekbackward', () => skip(-SKIP_SEC));
     navigator.mediaSession.setActionHandler('seekforward', () => skip(SKIP_SEC));
     navigator.mediaSession.setActionHandler('seekto', (d) => {
-      if (Number.isFinite(d.seekTime)) audio.currentTime = d.seekTime;
+      if (!Number.isFinite(d.seekTime)) return;
+      if (state.current && state.current.live) return;
+      try {
+        audio.currentTime = d.seekTime;
+      } catch {
+        /* a stream that cannot seek must not throw out of the handler */
+      }
+    });
+    /* Dismissing the notification sends stop: actually stop. */
+    navigator.mediaSession.setActionHandler('stop', () => {
+      try {
+        audio.pause();
+      } catch {
+        /* ignore */
+      }
+      state.wantPlaying = false;
+      updatePlayer();
+      syncPlaybackState();
     });
   } catch {
     /* older browsers */
   }
+  syncPlaybackState();
 }
 
 async function playEpisode(ep, podcast) {
@@ -1774,8 +1842,14 @@ function paintSeeks() {
   paintSeek($('#fpSeek'), 16);
 }
 
+let lastPosSecond = -1;
 audio.addEventListener('timeupdate', () => {
   if (state.scrubbing) return;
+  const sec = Math.floor(audio.currentTime || 0);
+  if (sec !== lastPosSecond) {
+    lastPosSecond = sec;
+    syncPositionState();
+  }
   if (state.current && !state.current.live) {
     const d = audio.duration || 0;
     const t = audio.currentTime || 0;
@@ -1790,16 +1864,28 @@ audio.addEventListener('timeupdate', () => {
     }
   }
 });
-audio.addEventListener('loadedmetadata', updatePlayer);
-audio.addEventListener('play', updatePlayer);
+audio.addEventListener('loadedmetadata', () => {
+  updatePlayer();
+  syncPlaybackState();
+});
+audio.addEventListener('play', () => {
+  updatePlayer();
+  syncPlaybackState();
+});
 audio.addEventListener('pause', () => {
   updatePlayer();
+  syncPlaybackState();
+  if (pendingReload) {
+    pendingReload = false;
+    checkBuild();
+  }
   if (state.current) {
     state.progress[state.current.id] = { t: audio.currentTime || 0, d: audio.duration || 0, at: Date.now() };
     writeJson(K.progress, state.progress);
   }
 });
 audio.addEventListener('ended', () => {
+  syncPlaybackState();
   if (state.current) delete state.progress[state.current.id];
   writeJson(K.progress, state.progress);
   /* The sleep timer set to "end of episode" means stop here. It used to clear
