@@ -28,5 +28,15 @@ android {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+/* AndroidX drags in the old split Kotlin stdlib (jdk7/jdk8 1.6.x) next to the
+   merged kotlin-stdlib, and the two carry the same classes. One version for all
+   three is what the Kotlin team's own note recommends. */
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.24'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.24'
+    }
 }
