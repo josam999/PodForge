@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:00:00Z';
+window.__podforgeBuild = '2026-12-15T14:12:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1841,6 +1841,46 @@ document.addEventListener('keydown', (ev) => {
     $('#q').blur();
   }
 });
+
+/* On Android, closing the keyboard does not take the focus off the field and
+   there is no Escape key, so the panel has to notice by itself: the keyboard
+   going away shows up as the visual viewport growing back, and a tap anywhere
+   outside the field means the search is done. */
+let keyboardWasOpen = false;
+let viewportBase = 0;
+function panelOnViewportHeight(h) {
+  if (!viewportBase || h > viewportBase) viewportBase = h;
+  const shrunk = h < viewportBase - 120;
+  if (shrunk) {
+    keyboardWasOpen = true;
+    return;
+  }
+  if (keyboardWasOpen && h >= viewportBase - 60) {
+    keyboardWasOpen = false;
+    closeSearchPanel();
+  }
+}
+if (window.visualViewport) {
+  viewportBase = window.visualViewport.height;
+  window.visualViewport.addEventListener('resize', () => panelOnViewportHeight(window.visualViewport.height));
+}
+document.addEventListener(
+  'pointerdown',
+  (ev) => {
+    if (!searchPanel || searchPanel.hidden) return;
+    if (ev.target.closest('.searchwrap')) return;
+    closeSearchPanel();
+    if (document.activeElement === $('#q')) $('#q').blur();
+  },
+  true
+);
+window.addEventListener(
+  'scroll',
+  () => {
+    if (searchPanel && !searchPanel.hidden && window.scrollY > 24) closeSearchPanel();
+  },
+  { passive: true }
+);
 
 $('#q').addEventListener('input', onSearch);
 $('#q').addEventListener('keydown', (e) => {
