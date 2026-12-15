@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3f86">
+<title>الناس بتدوّر على إيه — PodForge</title>
+<meta name="description" content="أكتر الكلمات اللي الناس بتدوّر بيها على PodForge، أرقام مجمّعة بس من غير أي بيانات عن أي حد.">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --blue50:#eef4ff;--blue100:#dbe8ff;--blue400:#5b8bd9;--blue500:#2f6fd0;--blue600:#1457c0;--blue700:#0f3f86;
+  --ink:#0d1b2e;--ink2:#2b3c55;--ink3:#6b7c93;--line:#dde6f4;--bg:#f4f7fc;--card:#fff;
+  --r:18px;--shadow-sm:0 2px 8px rgba(12,40,90,.06);--shadow:0 10px 26px rgba(12,40,90,.08);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Cairo","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--ink);
+  -webkit-font-smoothing:antialiased;padding-bottom:40px}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header{display:flex;align-items:center;gap:10px;padding:16px 0 6px}
+.mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(150deg,var(--blue600),var(--blue700));
+  display:grid;place-items:center;color:#fff;flex:none;box-shadow:0 6px 14px rgba(20,87,192,.28)}
+.mark svg{width:19px;height:19px}
+.brand{font-weight:800;font-size:16px}
+.back{margin-inline-start:auto;font-size:12.5px;font-weight:700;color:var(--blue700);background:#fff;
+  border:1px solid var(--line);border-radius:999px;padding:7px 13px;box-shadow:var(--shadow-sm)}
+h1{font-size:22px;line-height:1.3;margin:10px 0 4px;font-weight:800;text-align:start}
+.sub{font-size:13px;color:var(--ink3);margin:0 0 14px}
+.summary{display:flex;gap:10px;align-items:center;background:linear-gradient(150deg,var(--blue600),var(--blue700));
+  color:#fff;border-radius:var(--r);padding:14px 16px;box-shadow:0 14px 30px rgba(20,87,192,.22);margin-bottom:16px}
+.summary .num{font-size:26px;font-weight:800;line-height:1}
+.summary .lbl{font-size:12px;opacity:.9;margin-top:4px}
+.summary .dot{width:8px;height:8px;border-radius:50%;background:#7ef0a8;box-shadow:0 0 0 4px rgba(126,240,168,.18)}
+.summary .live{display:flex;align-items:center;gap:7px;margin-inline-start:auto;font-size:11.5px;font-weight:700;opacity:.95}
+.list{display:flex;flex-direction:column;gap:9px}
+.row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid rgba(221,230,244,.9);
+  border-radius:16px;padding:12px 14px;box-shadow:var(--shadow-sm)}
+.rank{width:26px;height:26px;border-radius:9px;background:var(--blue50);color:var(--blue700);
+  font-size:12px;font-weight:800;display:grid;place-items:center;flex:none}
+.row.top1 .rank{background:var(--blue600);color:#fff}
+.body{display:block;min-width:0;flex:1}
+.q{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{display:block;margin-top:7px;height:6px;border-radius:99px;background:var(--blue50);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue500),var(--blue600));
+  transform-origin:right center;transform:scaleX(var(--w,0));animation:grow .5s ease-out}
+@keyframes grow{from{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.bar i{animation:none}}
+.cnt{font-size:11.5px;font-weight:800;color:var(--blue700);background:var(--blue50);border-radius:999px;padding:5px 10px;flex:none;font-variant-numeric:tabular-nums}
+.empty{background:#fff;border:1px dashed var(--line);border-radius:var(--r);padding:26px 18px;text-align:center;box-shadow:var(--shadow-sm)}
+.empty .t{font-weight:800;font-size:15px;margin-bottom:6px}
+.empty .s{font-size:12.5px;color:var(--ink3);line-height:1.7}
+.note{font-size:11.5px;color:var(--ink3);line-height:1.8;margin-top:18px;text-align:center}
+.refresh{display:block;margin:16px auto 0;background:#fff;border:1px solid var(--line);border-radius:999px;
+  padding:9px 18px;font-size:12.5px;font-weight:700;color:var(--blue700);box-shadow:var(--shadow-sm);cursor:pointer;font-family:inherit}
+.sk{height:62px;border-radius:16px;background:linear-gradient(90deg,#e9eefa,#f6f9ff,#e9eefa);background-size:200% 100%;
+  animation:sh 1.1s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 12a8 8 0 0 1 16 0"/><path d="M7.5 12a4.5 4.5 0 0 1 9 0"/>
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 13.6V20"/><path d="M8.5 20h7"/>
+      </svg>
+    </span>
+    <span class="brand">PodForge</span>
+    <a class="back" href="./">التطبيق</a>
+  </header>
+
+  <h1>الناس بتدوّر على إيه</h1>
+  <p class="sub">أكتر الكلمات اللي اتكتبت في خانة البحث على PodForge.</p>
+
+  <div class="summary" id="summary" hidden>
+    <div>
+      <div class="num" id="totalNum">0</div>
+      <div class="lbl" id="totalLbl">بحث اتسجل</div>
+    </div>
+    <div class="live"><span class="dot" aria-hidden="true"></span><span>بيتحدّث كل دقيقتين</span></div>
+  </div>
+
+  <div class="list" id="list">
+    <div class="sk"></div><div class="sk"></div><div class="sk"></div>
+  </div>
+
+  <div class="empty" id="empty" hidden>
+    <div class="t">لسه مفيش بحث كفاية</div>
+    <div class="s">الصفحة دي بتجمع الكلمات اللي الناس بتكتبها في البحث.<br>لسه مفيش بيانات كفاية تتعرض. ارجع بعد شوية.</div>
+  </div>
+
+  <button class="refresh" id="refresh" type="button">تحديث</button>
+
+  <p class="note">
+    الأرقام دي مجمّعة بس: عدد المرات اللي اتكتبت فيها كل كلمة.<br>
+    مفيش أي حاجة هنا بتقول مين بحث ولا إمتى ولا من فين.
+  </p>
+</div>
+
+<script>
+'use strict';
+const API = 'https://podforge-api.josami0001.workers.dev/api/trending';
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const plural = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+
+function render(data) {
+  const list = $('#list');
+  const items = (data.top || []).filter((x) => x && x.q);
+  const total = Number(data.searches) || 0;
+  $('#summary').hidden = total === 0;
+  $('#totalNum').textContent = total;
+  $('#totalLbl').textContent = plural(total, 'بحث اتسجل', 'بحثين اتسجلوا', 'بحث اتسجلوا', 'بحث اتسجل');
+  list.innerHTML = '';
+  if (!items.length) {
+    $('#empty').hidden = false;
+    $('#summary').hidden = true;
+    return;
+  }
+  $('#empty').hidden = true;
+  const max = Math.max(...items.map((x) => x.c || 1));
+  items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 'row' + (i === 0 ? ' top1' : '');
+    row.innerHTML = `
+      <span class="rank">${i + 1}</span>
+      <span class="body">
+        <span class="q">${esc(it.q)}</span>
+        <span class="bar"><i style="--w:${(it.c / max).toFixed(3)}"></i></span>
+      </span>
+      <span class="cnt">${it.c}</span>`;
+    list.appendChild(row);
+  });
+}
+
+async function load() {
+  const btn = $('#refresh');
+  btn.disabled = true;
+  try {
+    const res = await fetch(API, { cache: 'no-store' });
+    if (!res.ok) throw new Error('http ' + res.status);
+    render(await res.json());
+  } catch {
+    $('#list').innerHTML = '';
+    $('#empty').hidden = false;
+    $('#empty').querySelector('.t').textContent = 'مش قادر أجيب الأرقام دلوقتي';
+    $('#empty').querySelector('.s').textContent = 'جرّب تحديث بعد شوية.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('#refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>
