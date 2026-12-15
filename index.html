@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-15T12:55:00Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-15T12:55:00Z">
+<meta name="podforge-build" content="2026-12-15T13:12:00Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-15T13:12:00Z">
 </head>
 <body>
 
@@ -111,15 +111,19 @@
   </section>
 
   <section class="view" id="view-radio">
+    <div class="sect rhero-wrap" id="radioHeroWrap" hidden>
+      <div class="rhero" id="radioHero"></div>
+    </div>
     <div class="sect">
       <h2 class="sect-title">محطات حسب البلد</h2>
-      <div class="chips" id="radioCountries"></div>
+      <div class="chips rchips" id="radioCountries"></div>
     </div>
     <div class="sect">
       <div class="sect-head">
         <h2 class="sect-title" id="radioTitle">محطات مصر</h2>
+        <span class="rcount" id="radioCount"></span>
       </div>
-      <div class="grid radio-grid" id="radioGrid"></div>
+      <div class="latest rst" id="radioGrid" aria-label="محطات الراديو"></div>
       <p class="empty" id="radioEmpty" hidden>مفيش محطات بالاسم ده.</p>
     </div>
   </section>
@@ -389,6 +393,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-15T12:55:00Z"></script>
+<script src="js/app.js?v=2026-12-15T13:12:00Z"></script>
 </body>
 </html>
