@@ -62,6 +62,15 @@ public class MainActivity extends AppCompatActivity {
         });
         web.addJavascriptInterface(new Bridge(), "PodForgeApp");
         web.loadUrl(HOME);
+        web.postDelayed(new Runnable() {
+            @Override public void run() {
+                web.evaluateJavascript("(function(){return !!(window.__pfBridge)})()", value -> {
+                    boolean alive = value != null && value.contains("true");
+                    OverlayService.setBridgeAlive(alive);
+                    android.util.Log.i("PodForge", "page bridge present: " + alive);
+                });
+            }
+        }, 6000);
 
         askNotifications();
         ensureOverlayPermission();
@@ -95,6 +104,19 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) { }
         } else {
             startBubble();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        /* The permission can be granted while we are away, and the service may
+           have started before it existed. Every resume re-asks the service for
+           the bubble, which is the one thing that has to be there. */
+        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+            startBubble();
+        } else {
+            Toast.makeText(this, "محتاج إذن «العرض فوق التطبيقات» عشان الدايرة تظهر", Toast.LENGTH_LONG).show();
         }
     }
 
