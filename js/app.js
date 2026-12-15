@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T16:50:00Z';
+window.__podforgeBuild = '2026-12-15T17:04:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1838,15 +1838,46 @@ audio.addEventListener('error', () => {
   toast('الملف ده مش بيفتح. جرّب حلقة تانية أو المحطة.');
 });
 
+/* The same two buttons move between stations when what is playing is radio.
+   The order is the one on the radio screen: saved stations first, then the
+   hero, then the strip, and it wraps at both ends so neither button dead-ends. */
+function stationList() {
+  const seen = new Set();
+  const out = [];
+  for (const s of [...(state.favs || []), ...(state.radio || []).slice(0, 60)]) {
+    const k = String((s && (s.id || s.url)) || '');
+    if (!k || !s.url || seen.has(k)) continue;
+    seen.add(k);
+    out.push(s);
+  }
+  return out;
+}
+
+function stationStep(dir) {
+  const list = stationList();
+  if (list.length < 2) {
+    toast('مفيش محطة تانية في الليستة');
+    return;
+  }
+  const id = String((state.current && state.current.id) || '');
+  let i = list.findIndex((s) => String(s.id || s.url) === id);
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  const next = list[(i + dir + list.length) % list.length];
+  playStation(next);
+  toast(`${next.title} · ${dir > 0 ? 'اللي بعدها' : 'اللي قبلها'}`);
+}
+
 function playNext() {
-  if (!state.current || state.current.kind !== 'episode') { toast('دي محطة مباشرة، مفيش حلقة بعدها'); return; }
+  if (state.current && state.current.kind === 'station') { stationStep(1); return; }
+  if (!state.current || state.current.kind !== 'episode') { toast('مفيش حاجة شغالة'); return; }
   const list = state.episodes || [];
   const i = list.findIndex((e) => e.id === state.current.id);
   if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], state.show);
   else toast('دي آخر حلقة في البودكاست');
 }
 function playPrev() {
-  if (!state.current || state.current.kind !== 'episode') { toast('دي محطة مباشرة، مفيش حلقة قبلها'); return; }
+  if (state.current && state.current.kind === 'station') { stationStep(-1); return; }
+  if (!state.current || state.current.kind !== 'episode') { toast('مفيش حاجة شغالة'); return; }
   const list = state.episodes || [];
   const i = list.findIndex((e) => e.id === state.current.id);
   if (i > 0) playEpisode(list[i - 1], state.show);
