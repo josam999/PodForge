@@ -67,3 +67,24 @@ jobs:
           git add podforge.apk
           git commit -m "Publish the Android APK build ${{ github.run_number }}" || echo "nothing to commit"
           git push
+
+      # A release asset is the one link that never goes stale: it is not behind
+      # the raw.githubusercontent cache, and every build gets its own tag, so a
+      # link always points at the exact APK it was published with.
+      - name: Publish the release with the APK attached
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" podforge.apk \
+            --title "PodForge build ${{ github.run_number }}" \
+            --notes "Android APK from build ${{ github.run_number }}, commit ${{ github.sha }}. Debug-signed, minSdk 24." \
+            --latest || gh release upload "$TAG" podforge.apk --clobber
+          {
+            echo "### APK release"
+            echo ""
+            echo "https://github.com/${{ github.repository }}/releases/download/$TAG/podforge.apk"
+            echo ""
+            echo "size: $(wc -c < podforge.apk) bytes"
+            echo "md5: $(md5sum podforge.apk | cut -d' ' -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
