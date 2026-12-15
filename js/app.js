@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T09:47:54Z';
+window.__podforgeBuild = '2026-12-15T09:51:40Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1248,6 +1248,22 @@ function skip(sec) {
   audio.currentTime = Math.max(0, Math.min((audio.duration || 0) - 0.5, audio.currentTime + sec));
 }
 
+/* Paint the played part of a seek bar. The knob is centred at
+   thumb/2 + p*(width - thumb), so the fill ends where the knob's centre is;
+   a plain percentage would leave it short by half a knob at both ends. */
+function paintSeek(input, thumb) {
+  if (!input) return;
+  const w = input.clientWidth || 0;
+  if (!w) return;
+  const p = Math.min(1, Math.max(0, (Number(input.value) || 0) / 1000));
+  const px = thumb / 2 + p * (w - thumb);
+  input.style.setProperty('--fill', (px / w * 100).toFixed(3) + '%');
+}
+function paintSeeks() {
+  paintSeek($('#seek'), 13);
+  paintSeek($('#fpSeek'), 16);
+}
+
 audio.addEventListener('timeupdate', () => {
   if (state.scrubbing) return;
   if (state.current && !state.current.live) {
@@ -1255,6 +1271,7 @@ audio.addEventListener('timeupdate', () => {
     const t = audio.currentTime || 0;
     if (d > 0) {
       $('#seek').value = String(Math.round((t / d) * 1000));
+      paintSeek($('#seek'), 13);
       $('#tCur').textContent = fmtTime(t);
       if (Math.floor(t) % 5 === 0) {
         state.progress[state.current.id] = { t, d, at: Date.now() };
@@ -1360,11 +1377,12 @@ function playPrev() {
 
 /* seek input */
 let seeking = false;
-$('#seek').addEventListener('input', () => { seeking = true; });
+$('#seek').addEventListener('input', () => { seeking = true; paintSeek($('#seek'), 13); });
 $('#seek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;
   audio.currentTime = (Number($('#seek').value) / 1000) * d;
+  paintSeek($('#seek'), 13);
   seeking = false;
 });
 /* the mini player's own controls; the row's tap handler is set further down */
@@ -1775,6 +1793,7 @@ function searchCatalog(q, limit = 40) {
   renderAccount();
   renderProfile();
   if (authToken) pullSubs();
+  paintSeeks();
   document.documentElement.dataset.ready = '1';
 })();
 
@@ -1960,6 +1979,7 @@ function applyDiscFrame() {
   discTurn.style.transform = `rotate(${discScrubDeg}deg)`;
   const ratio = dg.dur ? dg.target / dg.dur : 0;
   $('#fpSeek').value = String(Math.round(ratio * 1000));
+  paintSeek($('#fpSeek'), 16);
   if (t - dg.lastLabel >= 80) {
     dg.lastLabel = t;
     $('#fpCur').textContent = fmtTime(dg.target);
@@ -2134,6 +2154,7 @@ function syncFullPlayer() {
     if (!live && Number.isFinite(audio.duration) && audio.duration > 0) {
       $('#fpSeek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
     }
+    paintSeek($('#fpSeek'), 16);
   }
   $('#fpSpeedLbl').textContent = `سرعة ${state.speed}×`;
   const got = !!state.downloads[c.id];
@@ -2157,10 +2178,12 @@ $('#fpHome').addEventListener('click', closeFullPlayer);
 $('#fpPlay').addEventListener('click', togglePlay);
 $('#fpNext').addEventListener('click', playNext);
 $('#fpPrev').addEventListener('click', playPrev);
+$('#fpSeek').addEventListener('input', () => paintSeek($('#fpSeek'), 16));
 $('#fpSeek').addEventListener('change', () => {
   if (!state.current || state.current.live) return;
   const d = audio.duration || 0;
   audio.currentTime = (Number($('#fpSeek').value) / 1000) * d;
+  paintSeek($('#fpSeek'), 16);
   syncFullPlayer();
 });
 $('#fpSpeed').addEventListener('click', () => $('#pSpeed').click());
