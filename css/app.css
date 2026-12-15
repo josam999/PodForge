@@ -730,13 +730,12 @@ body.drawer-open .top,body.drawer-open .searchwrap{
 /* A keyboard or switch user could not see where they were: no control had a
    visible focus state. The ring is drawn outside the control and does not move
    anything, so the layout and the look on a phone are untouched. */
-:where(button, a, input, [tabindex]):focus-visible{
-  outline:none;
-  box-shadow:0 0 0 3px rgba(30,107,239,.45);
-  border-radius:12px;
+button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--blue500);
+  outline-offset:2px;
 }
-.searchbar input:focus-visible{box-shadow:none}
-.searchbar:has(input:focus-visible){box-shadow:0 0 0 3px rgba(30,107,239,.45),var(--shadow-sm)}
+.searchbar input:focus-visible{outline:none}
+.searchbar:has(input:focus-visible){outline:2px solid var(--blue500);outline-offset:2px}
 
 /* The clear button is a 24px circle by design, but a 24px target is under the
    44px a thumb needs. The circle keeps its size; the hit area grows around it. */
