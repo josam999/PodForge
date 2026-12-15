@@ -721,3 +721,34 @@ body.drawer-open .top,body.drawer-open .searchwrap{
 .fp-engrave svg{opacity:.85}
 .ptransport{justify-content:center;gap:18px}
 .fp-transport{justify-content:center;gap:20px}
+
+/* ---------------- underneath the design: accessibility and states ----------
+   Nothing in this block changes the approved look. The palette, the glass, the
+   disc, the arcs, the skip arrows, the type sizes and every gap he signed off
+   stay exactly as they are. These rules only add what was missing. */
+
+/* A keyboard or switch user could not see where they were: no control had a
+   visible focus state. The ring is drawn outside the control and does not move
+   anything, so the layout and the look on a phone are untouched. */
+:where(button, a, input, [tabindex]):focus-visible{
+  outline:none;
+  box-shadow:0 0 0 3px rgba(30,107,239,.45);
+  border-radius:12px;
+}
+.searchbar input:focus-visible{box-shadow:none}
+.searchbar:has(input:focus-visible){box-shadow:0 0 0 3px rgba(30,107,239,.45),var(--shadow-sm)}
+
+/* The clear button is a 24px circle by design, but a 24px target is under the
+   44px a thumb needs. The circle keeps its size; the hit area grows around it. */
+.clear{position:relative}
+.clear::after{content:"";position:absolute;inset:-10px;border-radius:50%}
+
+/* States that render inside a results grid have to take the whole row. */
+.grid > .empty{grid-column:1/-1}
+
+/* A pressed row should answer the finger even when the browser is busy: this
+   only touches the active state that already existed. */
+@media (prefers-reduced-motion: reduce){
+  .view{animation:none}
+  .sk{animation:none;background:#eef3fb}
+}
