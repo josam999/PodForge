@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T12:55:00Z';
+window.__podforgeBuild = '2026-12-15T13:12:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -42,6 +42,7 @@ const K = {
   repeat: 'podforge.repeat',
   auto: 'podforge.auto',
   latest: 'podforge.latest',
+  radio: 'podforge.radio',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -270,6 +271,7 @@ function go(view, opts = {}) {
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
   if (view === 'library') renderLibrary();
   if (view === 'radio' && !state.radio.length) loadRadio();
+  if (view !== 'radio') $('#radioGrid')?.__strip?.stop();
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
@@ -980,12 +982,27 @@ async function loadRadio() {
   const name = (COUNTRIES.find(([c]) => c === state.radioCountry) || [, 'مصر'])[1];
   $('#radioTitle').textContent = 'محطات ' + name;
   skeletons(grid, 4);
+  $('#radioHeroWrap').hidden = true;
   try {
     const data = await api('/api/radio', { country: state.radioCountry, limit: 40 });
     state.radio = data.items || [];
+    if (state.radio.length) writeJson(K.radio, { cc: state.radioCountry, at: Date.now(), items: state.radio });
     renderRadio(state.radio);
   } catch {
-    grid.innerHTML = `<p class="empty">مش قادر أجيب المحطات دلوقتي.</p>`;
+    /* The station directory drops out now and then; a list he already had
+       beats an empty screen. */
+    const cache = readJson(K.radio, null);
+    if (cache && cache.cc === state.radioCountry && Array.isArray(cache.items) && cache.items.length) {
+      state.radio = cache.items;
+      renderRadio(cache.items);
+      toast('دليل المحطات مش بيجاوب دلوقتي، دي آخر قايمة كانت معاك');
+    } else {
+      $('#radioHeroWrap').hidden = true;
+      $('#radioCount').textContent = '';
+      grid.innerHTML = '';
+      $('#radioEmpty').hidden = false;
+      $('#radioEmpty').textContent = 'دليل المحطات مش بيجاوب دلوقتي. جرّب تاني بعد شوية.';
+    }
   }
 }
 
@@ -1016,29 +1033,152 @@ function countryName(st) {
   return hit ? hit[1] : st.country || '';
 }
 
+/* A horizontal strip that moves itself: one card per beat, snapping when you
+   drag it, holding still while a finger or the pointer is on it, and fading the
+   card that is only half in view. Used by the radio stations. */
+function wireStrip(el, every = 4500) {
+  if (!el || el.dataset.strip) return el && el.__strip;
+  el.dataset.strip = '1';
+  const st = { i: 0, tick: 0, held: false, hold: 0 };
+  const cards = () => Array.from(el.children);
+  const stepOf = () => {
+    const c = cards();
+    if (c.length < 2) return c.length ? c[0].offsetWidth : 0;
+    return Math.abs(c[1].getBoundingClientRect().left - c[0].getBoundingClientRect().left) || c[0].offsetWidth;
+  };
+  const edges = () => {
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const atEnd = Math.abs(el.scrollLeft) >= max - 2;
+    const to = getComputedStyle(el).direction === 'rtl' ? 'to left' : 'to right';
+    const mask = atEnd || max < 8 ? '' : `linear-gradient(${to}, #000 calc(100% - 36px), transparent 100%)`;
+    if (el.style.maskImage === mask) return;
+    el.style.maskImage = mask;
+    el.style.webkitMaskImage = mask;
+  };
+  let edgeTick = 0;
+  const queueEdges = () => {
+    if (edgeTick) return;
+    edgeTick = requestAnimationFrame(() => { edgeTick = 0; edges(); });
+  };
+  const go = (n, instant) => {
+    const count = cards().length;
+    if (!count) return;
+    st.i = ((n % count) + count) % count;
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    const left = (rtl ? -1 : 1) * st.i * stepOf();
+    const smooth = !instant && !reduceMotion();
+    try { el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' }); } catch { el.scrollLeft = left; }
+  };
+  const stop = () => { if (st.tick) clearInterval(st.tick); st.tick = 0; };
+  const start = () => {
+    stop();
+    if (reduceMotion() || !cards().length) return;
+    st.tick = setInterval(() => { if (!st.held && !document.hidden) go(st.i + 1); }, every);
+  };
+  const hold = () => { st.held = true; if (st.hold) { clearTimeout(st.hold); st.hold = 0; } };
+  const release = () => { st.held = false; if (st.hold) { clearTimeout(st.hold); st.hold = 0; } start(); };
+
+  el.addEventListener('scroll', queueEdges, { passive: true });
+  window.addEventListener('resize', queueEdges);
+  el.addEventListener('pointerenter', hold);
+  el.addEventListener('pointerdown', hold);
+  el.addEventListener('pointerleave', () => { if (!el.matches(':focus-within')) release(); });
+  el.addEventListener('pointerup', () => { if (!el.matches(':hover') && !el.matches(':focus-within')) release(); });
+  el.addEventListener('pointercancel', () => { if (!el.matches(':hover') && !el.matches(':focus-within')) release(); });
+  el.addEventListener('focusin', hold);
+  el.addEventListener('focusout', () => { if (!el.matches(':hover')) release(); });
+  el.addEventListener('touchstart', hold, { passive: true });
+  el.addEventListener('touchend', () => { if (!el.matches(':focus-within')) release(); }, { passive: true });
+
+  let dragging = false, startX = 0, startLeft = 0, moved = 0;
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    dragging = true; moved = 0; startX = ev.clientX; startLeft = el.scrollLeft;
+    el.style.scrollBehavior = 'auto'; el.style.scrollSnapType = 'none';
+    el.setPointerCapture?.(ev.pointerId);
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (!dragging) return;
+    moved = ev.clientX - startX;
+    if (Math.abs(moved) > 3) ev.preventDefault();
+    el.scrollLeft = startLeft + moved;
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    el.style.scrollBehavior = ''; el.style.scrollSnapType = '';
+    if (Math.abs(moved) > 6) {
+      const step = stepOf() || 1;
+      const away = Math.abs(moved);
+      const n = away < step * 0.35 ? 1 : Math.max(1, Math.round(away / step));
+      go(st.i + n * (moved > 0 ? -1 : 1));
+    }
+  };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+  el.addEventListener('pointerleave', endDrag);
+
+  const api = { go, start, stop, hold, release, edges, get index() { return st.i; } };
+  el.__strip = api;
+  return api;
+}
+
+const stationCount = (n) => (n === 1 ? 'محطة واحدة' : n === 2 ? 'محطتين' : n <= 10 ? `${n} محطات` : `${n} محطة`);
+const RADIO_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="30" height="30" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 4"/><circle cx="8.5" cy="14" r="1.6"/><path d="M14 12.5h4M14 16h4"/></svg>`;
+const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true"><path d="M9 6.5v11a1 1 0 0 0 1.5.86l8.2-5.5a1 1 0 0 0 0-1.72l-8.2-5.5A1 1 0 0 0 9 6.5z"/></svg>`;
+
 function renderRadio(items) {
   const grid = $('#radioGrid');
+  const hero = $('#radioHero');
+  const heroWrap = $('#radioHeroWrap');
+  const list = (items || []).slice(0, 24);
   grid.innerHTML = '';
-  items.forEach((st) => {
+  $('#radioEmpty').hidden = true;
+  $('#radioCount').textContent = list.length ? stationCount(list.length) : '';
+
+  const [first, ...rest] = list;
+  if (!first) {
+    heroWrap.hidden = true;
+    hero.innerHTML = '';
+  } else {
+    const art = safeHttp(first.art);
+    hero.innerHTML = `
+      <span class="rlogo">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : RADIO_ICON}</span>
+      <span class="rbody">
+        <span class="rkicker"><span class="dot"></span>بث مباشر${countryName(first) ? ` · ${esc(countryName(first))}` : ''}</span>
+        <span class="rname">${esc(first.title)}</span>
+        <span class="rtags">${esc((first.tags || []).join(' · ') || [first.codec, first.bitrate ? first.bitrate + 'k' : ''].filter(Boolean).join(' · ') || 'راديو')}</span>
+      </span>
+      <button class="rplay" type="button" aria-label="شغّل ${esc(first.title)}">${PLAY_ICON}</button>`;
+    const im = hero.querySelector('img');
+    if (im) im.addEventListener('error', () => { im.replaceWith(document.createRange().createContextualFragment(RADIO_ICON)); });
+    hero.onclick = () => playStation(first);
+    heroWrap.hidden = false;
+  }
+
+  rest.forEach((st) => {
     const btn = document.createElement('button');
-    btn.className = 'rcard';
+    btn.className = 'scard';
     btn.type = 'button';
     const art = safeHttp(st.art);
+    const tags = [...(st.tags || []).slice(0, 2), countryName(st)].filter(Boolean).join(' · ');
     btn.innerHTML = `
-      <span class="logo-c">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="22" height="22"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 4"/></svg>
-        ${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : ''}
-      </span>
-      <span class="rmeta">
-        <span class="rn">${esc(st.title)}</span>
-        <span class="rt">${esc([...(st.tags || []), countryName(st)].filter(Boolean).join(' · '))}</span>
-      </span>
-      <span class="live">بث</span>`;
+      <span class="tlogo">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : RADIO_ICON}<span class="dot"></span></span>
+      <span class="tname">${esc(st.title)}</span>
+      <span class="ttags">${esc(tags)}</span>`;
     const im = btn.querySelector('img');
-    if (im) im.addEventListener('error', () => { im.remove(); });
+    if (im) im.addEventListener('error', () => im.remove());
     btn.addEventListener('click', () => playStation(st));
     grid.appendChild(btn);
   });
+  /* the strip only moves itself once there is something in it */
+  const strip = wireStrip(grid);
+  if (strip) {
+    strip.stop();
+    strip.go(0, true);
+    strip.edges();
+    if (rest.length > 1) strip.start();
+  }
 }
 
 /* ---------------------------------------------------------------- *
