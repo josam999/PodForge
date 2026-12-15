@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T17:50:00Z';
+window.__podforgeBuild = '2026-12-15T17:56:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1614,6 +1614,46 @@ function syncPositionState() {
   }
 }
 
+/* The Android shell talks to the page through this one function, so the site
+   stays the source of truth and the wrapper only sends commands. */
+function reportToShell() {
+  try {
+    if (window.PodForgeApp && window.PodForgeApp.state) {
+      window.PodForgeApp.state(JSON.stringify({
+        title: state.current ? state.current.title : '',
+        sub: state.current ? state.current.sub : '',
+        kind: state.current ? state.current.kind : '',
+        playing: !!state.current && !audio.paused,
+      }));
+    }
+  } catch {
+    /* no shell: the page runs on its own */
+  }
+}
+
+window.__pfBridge = (cmd, arg) => {
+  try {
+    if (cmd === 'toggle') {
+      if (playingNow()) audio.pause();
+      else safePlay();
+    } else if (cmd === 'play') safePlay();
+    else if (cmd === 'pause') audio.pause();
+    else if (cmd === 'next') playNext();
+    else if (cmd === 'prev') playPrev();
+    else if (cmd === 'radio') go('radio');
+    else if (cmd === 'episodes') go('discover');
+    else if (cmd === 'sleep') {
+      const min = Number(arg) || 0;
+      if (min > 0) startSleep(min);
+      else stopSleep();
+    }
+    reportToShell();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 function syncPlaybackState() {
   if (!('mediaSession' in navigator)) return;
   try {
@@ -1623,6 +1663,7 @@ function syncPlaybackState() {
     /* ignore */
   }
   syncPositionState();
+  reportToShell();
 }
 
 function mediaSessionFor(meta) {
