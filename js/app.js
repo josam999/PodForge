@@ -478,6 +478,24 @@ async function runSearch(q) {
     renderContinue();
     return;
   }
+  /* A query with no word in it (one letter, or letters that fold to one) has
+     nothing to match: say so and do not spend a provider call on it. */
+  if (!normAr(q).split(' ').some((t) => t.length >= 2)) {
+    $('#topWrap').hidden = true;
+    $('#arWrap').hidden = true;
+    $('#chipsWrap').hidden = true;
+    $('#continueWrap').hidden = true;
+    $('#resultsMoreWrap').hidden = true;
+    $('#resultsWrap').hidden = false;
+    $('#resultsTitle').textContent = `نتايج «${q}»`;
+    $('#resultsGrid').innerHTML = '';
+    renderEpisodeHits(q, []);
+    renderPersonBlock(q, []);
+    const line = $('#resultsEmpty');
+    line.hidden = false;
+    line.textContent = 'الكلمة دي قصيرة أوي. اكتب حرفين على الأقل.';
+    return;
+  }
   if (searchCtrl) searchCtrl.abort();
   searchCtrl = new AbortController();
   $('#topWrap').hidden = true;
