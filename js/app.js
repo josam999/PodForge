@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:21:00Z';
+window.__podforgeBuild = '2026-12-15T13:23:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1132,9 +1132,15 @@ const RADIO_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const STATION_HUES = [[20, 87, 192], [15, 63, 134], [16, 105, 160], [28, 96, 178], [12, 82, 150], [22, 120, 172]];
 function stationInitials(name) {
   const clean = String(name || '').replace(/^(إذاعة|راديو|محطة)\s+/g, '').trim();
-  const words = clean.split(/\s+/).filter(Boolean).slice(0, 2);
+  /* "القرآن الكريم" should read قك, not اا, so the article comes off first. */
+  const words = clean
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/^ال/, '').replace(/^وال/, ''))
+    .filter(Boolean)
+    .slice(0, 2);
   const ini = words.map((w) => Array.from(w)[0]).join('');
-  return (ini || clean.slice(0, 2) || '؟').toUpperCase();
+  return (ini || clean.replace(/^ال/, '').slice(0, 2) || '؟').toUpperCase();
 }
 /* A logo that loads but is a 1x1 pixel (the directory is full of them) is as
    empty as a broken one, so it is swapped for the station's own tile too. */
