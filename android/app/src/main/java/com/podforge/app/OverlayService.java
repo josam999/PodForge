@@ -13,7 +13,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.DisplayMetrics;
@@ -24,9 +24,11 @@ import android.view.WindowManager;
 
 /**
  * The floating helper. A small circle carrying the app's blue and three
- * waveform bars; tap it and three controls fan out on a half circle around it,
- * previous, play/pause and next, opening towards the middle of the screen so
- * they never fall off an edge.
+ * waveform bars. Tap it and five controls fan out on an arc around it, opening
+ * towards the middle of the screen so they never fall off an edge: play/pause,
+ * previous, next, the phone's own volume panel, and a sleep timer whose four
+ * lengths take the fan's place. Dragging the circle brings a delete target up
+ * at the bottom of the screen; drop the circle on it and the helper is gone.
  */
 public class OverlayService extends Service {
 
@@ -39,15 +41,32 @@ public class OverlayService extends Service {
     static final float TOUCH_DP = 56f;
     static final float BTN_DP = 36f;
     static final float BTN_WIN_DP = 48f;   /* button plus room for its shadow */
-    static final float ARC_DP = 78f;
-    static final float SPREAD = 0.96f;     /* about 55 degrees either side */
+    static final float ARC_DP = 100f;
+    static final float STEP_DEG = 30f;     /* five buttons across 120 degrees */
     static final float EDGE_DP = 6f;       /* nothing closer than this to an edge */
+    static final float DRAG_DP = 8f;       /* movement before a tap becomes a drag */
+
+    static final float PILL_W_DP = 52f;
+    static final float PILL_H_DP = 30f;
+    static final float PILL_GAP_DP = 8f;
+    static final float PILL_WIN_W_DP = 60f;
+    static final float PILL_WIN_H_DP = 38f;
+    static final float PILL_INSET_DP = 4f;
+
+    static final float TARGET_DP = 64f;       /* the target once it is armed */
+    static final float TARGET_IDLE_DP = 40f;
+    static final float TARGET_LIFT_DP = 64f;  /* its centre above the bottom edge */
+    static final float TARGET_HIT_DP = 40f;   /* armed within this of the centre */
+    static final float TARGET_WIN_DP = 84f;
 
     static final int BLUE = 0xFF1457C0;
     static final int DEEP = 0xFF0F3F86;
     static final int PALE = 0xFFEEF4FF;
     static final int STROKE = 0xFFE6EDF8;
     static final int INK = 0xFF0B1B33;
+
+    static final int[] SLEEP_MINUTES = {15, 30, 45, 60};
+    static final String[] SLEEP_LABELS = {"١٥ د", "٣٠ د", "٤٥ د", "٦٠ د"};
 
     private static OverlayService live;
     private static String lastState = "";
@@ -60,8 +79,16 @@ public class OverlayService extends Service {
     private int bubbleSize;
     private int touchSize;
     private WindowManager.LayoutParams bubbleLp;
-    private final View[] fan = new View[3];
+    private final View[] fan = new View[5];
     private boolean fanOpen = false;
+    private final View[] pills = new View[4];
+    private boolean sleepOpen = false;
+    private View target;
+    private TargetView targetView;
+    private boolean targetShown = false;
+    private boolean armed = false;
+    private float density;
+
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable retry = new Runnable() {
         @Override public void run() {
@@ -75,9 +102,9 @@ public class OverlayService extends Service {
         live = this;
         startForeground(1, buildNotification());
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        float d = getResources().getDisplayMetrics().density;
-        bubbleSize = Math.round(BUBBLE_DP * d);
-        touchSize = Math.round(TOUCH_DP * d);
+        density = getResources().getDisplayMetrics().density;
+        bubbleSize = Math.round(BUBBLE_DP * density);
+        touchSize = Math.round(TOUCH_DP * density);
         if (prefs().getBoolean(PREF_BUBBLE, true)) addBubble();
     }
 
@@ -129,8 +156,8 @@ public class OverlayService extends Service {
                 touchSize, touchSize,
                 overlayType(), flags, PixelFormat.TRANSLUCENT);
         bubbleLp.gravity = Gravity.TOP | Gravity.START;
-        bubbleLp.x = Math.round(16 * getResources().getDisplayMetrics().density);
-        bubbleLp.y = Math.round(240 * getResources().getDisplayMetrics().density);
+        bubbleLp.x = Math.round(16 * density);
+        bubbleLp.y = Math.round(240 * density);
         try {
             wm.addView(bubble, bubbleLp);
         } catch (Exception e) {
@@ -150,15 +177,6 @@ public class OverlayService extends Service {
             private float downX, downY;
             private long downAt;
             private boolean moved;
-            private boolean longFired;
-            private final Runnable longPress = new Runnable() {
-                @Override public void run() {
-                    if (!moved && bubble != null) {
-                        longFired = true;
-                        removeBubble();
-                    }
-                }
-            };
 
             @Override
             public boolean onTouch(View v, MotionEvent e) {
@@ -170,32 +188,44 @@ public class OverlayService extends Service {
                         downY = e.getRawY();
                         downAt = System.currentTimeMillis();
                         moved = false;
-                        longFired = false;
-                        handler.postDelayed(longPress, 600L);
                         return true;
-                    case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - downX;
                         float dy = e.getRawY() - downY;
-                        if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-                            if (!moved) closeFan();
+                        float slop = DRAG_DP * density;
+                        if (!moved && (Math.abs(dx) > slop || Math.abs(dy) > slop)) {
+                            /* a drag is not a tap: the fan goes away and the
+                               delete target comes up */
+                            closeFan();
+                            closeSleep();
+                            showTarget();
                             moved = true;
-                            handler.removeCallbacks(longPress);
                         }
-                        bubbleLp.x = startX + (int) dx;
-                        bubbleLp.y = startY + (int) dy;
+                        if (!moved) return true;
+                        DisplayMetrics dm = getResources().getDisplayMetrics();
+                        int x = startX + (int) dx;
+                        int y = startY + (int) dy;
+                        x = Math.max(0, Math.min(x, dm.widthPixels - touchSize));
+                        y = Math.max(0, Math.min(y, dm.heightPixels - touchSize));
+                        bubbleLp.x = x;
+                        bubbleLp.y = y;
                         try {
                             wm.updateViewLayout(bubble, bubbleLp);
                         } catch (Exception ignored) { }
+                        updateArmed();
                         return true;
+                    }
                     case MotionEvent.ACTION_UP:
-                        handler.removeCallbacks(longPress);
-                        if (!moved && !longFired && bubble != null
-                                && System.currentTimeMillis() - downAt < 400) {
+                        if (moved) {
+                            boolean drop = armed;
+                            hideTarget();
+                            if (drop) removeBubble();
+                        } else if (System.currentTimeMillis() - downAt < 400 && bubble != null) {
                             toggleFan();
                         }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        handler.removeCallbacks(longPress);
+                        hideTarget();
                         return true;
                 }
                 return false;
@@ -203,40 +233,74 @@ public class OverlayService extends Service {
         });
     }
 
+    /* ---------------------------------------------------------------- the fan */
+
     /**
-     * Opens the three controls on a half circle. The direction is worked out
-     * from where the circle is: it always points at the middle of the screen,
-     * so the fan opens into open space instead of off the edge it sits on.
+     * Where the fan should open. The nearest edge gives the direction, and when
+     * two edges are comparably close the fan opens along the diagonal between
+     * them, so five controls fit on screen from a corner too.
      */
+    private float fanDirection() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float cx = bubbleLp.x + touchSize / 2f;
+        float cy = bubbleLp.y + touchSize / 2f;
+        float dl = cx;
+        float dr = dm.widthPixels - cx;
+        float dt = cy;
+        float db = dm.heightPixels - cy;
+        float[][] edges = {{dl, 0f}, {dr, (float) Math.PI}, {dt, (float) (Math.PI / 2)}, {db, (float) (-Math.PI / 2)}};
+        for (int i = 0; i < edges.length; i++) {
+            for (int j = i + 1; j < edges.length; j++) {
+                if (edges[j][0] < edges[i][0]) {
+                    float[] t = edges[i];
+                    edges[i] = edges[j];
+                    edges[j] = t;
+                }
+            }
+        }
+        if (edges[1][0] <= edges[0][0] * 1.6f) {
+            float x = (float) (Math.cos(edges[0][1]) + Math.cos(edges[1][1]));
+            float y = (float) (Math.sin(edges[0][1]) + Math.sin(edges[1][1]));
+            return (float) Math.atan2(y, x);
+        }
+        return edges[0][1];
+    }
+
     private void toggleFan() {
         if (fanOpen) {
             closeFan();
             return;
         }
-        float d = getResources().getDisplayMetrics().density;
+        if (sleepOpen) closeSleep();
+        openFan();
+    }
+
+    private void openFan() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float cx = bubbleLp.x + touchSize / 2f;
         float cy = bubbleLp.y + touchSize / 2f;
-        float dir = (float) Math.atan2(cy - dm.heightPixels / 2f, cx - dm.widthPixels / 2f);
-        float arc = ARC_DP * d;
-        float half = BTN_DP * d / 2f;
-        float edge = EDGE_DP * d;
+        float dir = fanDirection();
+        float arc = ARC_DP * density;
+        float half = BTN_DP * density / 2f;
+        float edge = EDGE_DP * density;
+        float step = (float) Math.toRadians(STEP_DEG);
+        String[] icons = {playing ? Icon.PAUSE : Icon.PLAY, Icon.PREV, Icon.NEXT, Icon.SPEAKER, Icon.MOON};
 
-        for (int k = 0; k < 3; k++) {
-            float a = dir + (k - 1) * SPREAD;
+        for (int k = 0; k < 5; k++) {
+            float a = dir + (k - 2) * step;
             float x = cx + (float) Math.cos(a) * arc;
             float y = cy + (float) Math.sin(a) * arc;
             x = Math.max(half + edge, Math.min(x, dm.widthPixels - half - edge));
             y = Math.max(half + edge, Math.min(y, dm.heightPixels - half - edge));
 
-            RoundButton b = new RoundButton(this, k, playing);
+            RoundButton b = new RoundButton(this, icons[k]);
             b.setClickable(true);
             final int which = k;
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { fire(which); }
             });
 
-            int win = Math.round(BTN_WIN_DP * d);
+            int win = Math.round(BTN_WIN_DP * density);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     win, win, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT);
@@ -252,7 +316,7 @@ public class OverlayService extends Service {
     }
 
     private void closeFan() {
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 5; k++) {
             if (fan[k] != null) {
                 try { wm.removeView(fan[k]); } catch (Exception ignored) { }
                 fan[k] = null;
@@ -261,17 +325,153 @@ public class OverlayService extends Service {
         fanOpen = false;
     }
 
+    /* -------------------------------------------------------- the sleep timer */
+
+    private void openSleep() {
+        if (sleepOpen) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float cx = bubbleLp.x + touchSize / 2f;
+        float cy = bubbleLp.y + touchSize / 2f;
+        float pw = PILL_W_DP * density;
+        float ph = PILL_H_DP * density;
+        float gap = PILL_GAP_DP * density;
+        float total = 4 * ph + 3 * gap;
+        float edge = EDGE_DP * density;
+        float inset = PILL_INSET_DP * density;
+
+        /* the options take the fan's place, stacked on the open side of the
+           circle so they never land on top of it */
+        float left = cx < dm.widthPixels / 2f
+                ? cx + 34f * density
+                : cx - 34f * density - pw;
+        left = Math.max(edge, Math.min(left, dm.widthPixels - pw - edge));
+        float top = Math.max(edge, Math.min(cy - total / 2f, dm.heightPixels - total - edge));
+
+        for (int j = 0; j < 4; j++) {
+            Pill p = new Pill(this, SLEEP_LABELS[j]);
+            p.setClickable(true);
+            final int minutes = SLEEP_MINUTES[j];
+            p.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    command("sleep:" + minutes);
+                    closeSleep();
+                }
+            });
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    Math.round(PILL_WIN_W_DP * density), Math.round(PILL_WIN_H_DP * density),
+                    overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = Math.round(left - inset);
+            lp.y = Math.round(top + j * (ph + gap) - inset);
+            try {
+                wm.addView(p, lp);
+                pills[j] = p;
+            } catch (Exception ignored) { }
+        }
+        sleepOpen = true;
+    }
+
+    private void closeSleep() {
+        for (int j = 0; j < 4; j++) {
+            if (pills[j] != null) {
+                try { wm.removeView(pills[j]); } catch (Exception ignored) { }
+                pills[j] = null;
+            }
+        }
+        sleepOpen = false;
+    }
+
+    /* ------------------------------------------------------ the delete target */
+
+    private void showTarget() {
+        if (targetShown) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int win = Math.round(TARGET_WIN_DP * density);
+        targetView = new TargetView(this);
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                win, win, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = (dm.widthPixels - win) / 2;
+        lp.y = Math.round(dm.heightPixels - TARGET_LIFT_DP * density - win / 2f);
+        try {
+            wm.addView(targetView, lp);
+            target = targetView;
+            targetShown = true;
+            armed = false;
+        } catch (Exception ignored) { }
+    }
+
+    private void updateArmed() {
+        if (!targetShown) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float tcx = dm.widthPixels / 2f;
+        float tcy = dm.heightPixels - TARGET_LIFT_DP * density;
+        float bcx = bubbleLp.x + touchSize / 2f;
+        float bcy = bubbleLp.y + touchSize / 2f;
+        float dx = bcx - tcx;
+        float dy = bcy - tcy;
+        boolean now = Math.sqrt(dx * dx + dy * dy) <= TARGET_HIT_DP * density;
+        if (now == armed) return;
+        armed = now;
+        if (targetView != null) targetView.setArmed(armed);
+        if (dot != null) dot.setArmed(armed);
+    }
+
+    private void hideTarget() {
+        if (target != null) {
+            try { wm.removeView(target); } catch (Exception ignored) { }
+        }
+        target = null;
+        targetView = null;
+        targetShown = false;
+        armed = false;
+        if (dot != null) dot.setArmed(false);
+    }
+
+    /* ------------------------------------------------------------- the taps */
+
     /** A control was tapped: send it, then put the fan away. */
     private void fire(int which) {
-        if (which == 0) command("prev");
-        else if (which == 1) command("toggle");
-        else command("next");
+        if (which == 3) {
+            raiseVolume();
+            closeFan();
+            return;
+        }
+        if (which == 4) {
+            closeFan();
+            openSleep();
+            return;
+        }
+        if (which == 1) command("prev");
+        else if (which == 2) command("next");
+        else command("toggle");
         closeFan();
     }
 
-    /** Long press on the circle takes it off the screen. */
+    /**
+     * The phone's own volume panel. An overlay window cannot open that dialog
+     * itself, but asking the audio service for one step up with FLAG_SHOW_UI
+     * makes the system draw it, over whatever is on screen. No permission.
+     */
+    private void raiseVolume() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE,
+                        AudioManager.FLAG_SHOW_UI);
+            }
+        } catch (Exception e) {
+            toast("مش قادر أفتح الصوت من هنا");
+        }
+    }
+
+    /** Drop on the target takes the circle off the screen. */
     void removeBubble() {
         closeFan();
+        closeSleep();
+        hideTarget();
         prefs().edit().putBoolean(PREF_BUBBLE, false).apply();
         if (bubble != null) {
             try { wm.removeView(bubble); } catch (Exception ignored) { }
@@ -320,7 +520,9 @@ public class OverlayService extends Service {
         boolean show = intent != null && intent.getBooleanExtra(EXTRA_SHOW, false);
         if (show) prefs().edit().putBoolean(PREF_BUBBLE, true).apply();
         if (show || prefs().getBoolean(PREF_BUBBLE, true)) addBubble();
-        return START_STICKY;
+        /* not sticky: if the system takes this service away, it stays away
+           until the app asks for it again */
+        return START_NOT_STICKY;
     }
 
     private void toast(String text) {
@@ -329,16 +531,45 @@ public class OverlayService extends Service {
         } catch (Exception ignored) { }
     }
 
-    @Override
-    public void onDestroy() {
-        handler.removeCallbacks(retry);
+    /** Everything this service put on the screen, taken off again. */
+    private void teardown() {
         closeFan();
+        closeSleep();
+        hideTarget();
         if (bubble != null) {
             try { wm.removeView(bubble); } catch (Exception ignored) { }
             bubble = null;
+            dot = null;
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(retry);
+        teardown();
         live = null;
         super.onDestroy();
+    }
+
+    /**
+     * The app was swiped out of recents. Nothing of it outlives that: the
+     * circle, the fan, the sleep options and the delete target come off the
+     * screen, the notification goes with them, and the service stops itself.
+     * onStartCommand returns START_NOT_STICKY, so the system does not bring it
+     * back on its own afterwards; the bubble returns the next time the app is
+     * opened, because that is a start the user asked for.
+     */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        handler.removeCallbacks(retry);
+        teardown();
+        try {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        } catch (Exception ignored) { }
+        stopSelf();
+        live = null;
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
@@ -348,6 +579,8 @@ public class OverlayService extends Service {
      * The circle itself. At 44 a flat disc reads as a sticker, so it carries
      * the app's own blue as a vertical gradient, a soft shadow, a hairline rim
      * along the top edge, and three white bars that breathe while playing.
+     * Over the delete target it shrinks and picks up a white ring, so the drop
+     * is visible before the finger lifts.
      */
     static class Dot extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -355,6 +588,7 @@ public class OverlayService extends Service {
         private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF arcBox = new RectF();
         private boolean playing = false;
+        private boolean armed = false;
 
         private static final float[] BASE = {0.30f, 0.58f, 0.42f};
         private static final float[] AMP = {0.13f, 0.20f, 0.15f};
@@ -379,6 +613,12 @@ public class OverlayService extends Service {
             invalidate();
         }
 
+        void setArmed(boolean a) {
+            if (armed == a) return;
+            armed = a;
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth();
@@ -386,17 +626,28 @@ public class OverlayService extends Service {
             float cx = w / 2f;
             float cy = h / 2f;
             float r = Math.min(w, h) / 2f;
-            float visual = r * BUBBLE_DP / TOUCH_DP;
+            float visual = armed ? r * (20f / TOUCH_DP) : r * BUBBLE_DP / TOUCH_DP;
 
             fill.setShader(new android.graphics.LinearGradient(0f, cy - visual, 0f, cy + visual,
                     Color.parseColor("#2E7BF6"), Color.parseColor("#0F3F86"),
                     android.graphics.Shader.TileMode.CLAMP));
             c.drawCircle(cx, cy, visual, fill);
 
-            rim.setStrokeWidth(Math.max(1f, visual * 0.05f));
-            arcBox.set(cx - visual + rim.getStrokeWidth() / 2f, cy - visual + rim.getStrokeWidth() / 2f,
-                    cx + visual - rim.getStrokeWidth() / 2f, cy + visual - rim.getStrokeWidth() / 2f);
-            c.drawArc(arcBox, 200f, 140f, false, rim);
+            if (armed) {
+                rim.setColor(Color.WHITE);
+                rim.setStrokeWidth(r * (2.5f / TOUCH_DP));
+            } else {
+                rim.setColor(0x99CFE0FF);
+                rim.setStrokeWidth(Math.max(1f, visual * 0.05f));
+            }
+            float sw = rim.getStrokeWidth();
+            arcBox.set(cx - visual + sw / 2f, cy - visual + sw / 2f,
+                    cx + visual - sw / 2f, cy + visual - sw / 2f);
+            if (armed) {
+                c.drawCircle(cx, cy, visual - sw / 2f, rim);
+            } else {
+                c.drawArc(arcBox, 200f, 140f, false, rim);
+            }
 
             float t = (System.currentTimeMillis() % 100000L) / 1000f;
             float bw = visual * 0.13f;
@@ -422,10 +673,10 @@ public class OverlayService extends Service {
         private final String icon;
         private final float d;
 
-        RoundButton(Context c, int which, boolean playing) {
+        RoundButton(Context c, String icon) {
             super(c);
             d = c.getResources().getDisplayMetrics().density;
-            icon = which == 0 ? Icon.PREV : which == 1 ? (playing ? Icon.PAUSE : Icon.PLAY) : Icon.NEXT;
+            this.icon = icon;
             fill.setColor(Color.WHITE);
             fill.setShadowLayer(6f * d, 0f, 3f * d, Color.parseColor("#440C285A"));
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -445,6 +696,95 @@ public class OverlayService extends Service {
             c.drawCircle(cx, cy, r - edge.getStrokeWidth() / 2f, edge);
             float s = 17f * d;
             Icon.draw(c, icon, cx - s / 2f, cy - s / 2f, s, DEEP);
+        }
+    }
+
+    /** One sleep length: a white pill with the minutes in it. */
+    static class Pill extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF box = new RectF();
+        private final String label;
+        private final float d;
+
+        Pill(Context c, String label) {
+            super(c);
+            d = c.getResources().getDisplayMetrics().density;
+            this.label = label;
+            fill.setColor(Color.WHITE);
+            fill.setShadowLayer(5f * d, 0f, 3f * d, Color.parseColor("#380C285A"));
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            edge.setColor(STROKE);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(Math.max(1f, d));
+            text.setColor(INK);
+            text.setTextSize(12f * d);
+            text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            text.setTextAlign(Paint.Align.CENTER);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float inset = PILL_INSET_DP * d;
+            box.set(inset, inset, getWidth() - inset, getHeight() - inset);
+            float radius = box.height() / 2f;
+            c.drawRoundRect(box, radius, radius, fill);
+            RectF strokeBox = new RectF(box);
+            strokeBox.inset(edge.getStrokeWidth() / 2f, edge.getStrokeWidth() / 2f);
+            c.drawRoundRect(strokeBox, radius, radius, edge);
+            float baseline = box.centerY() - (text.descent() + text.ascent()) / 2f;
+            c.drawText(label, box.centerX(), baseline, text);
+        }
+    }
+
+    /** The target that appears while the circle is being dragged. */
+    static class TargetView extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean armed = false;
+        private final float d;
+
+        TargetView(Context c) {
+            super(c);
+            d = c.getResources().getDisplayMetrics().density;
+            fill.setColor(Color.WHITE);
+            fill.setShadowLayer(7f * d, 0f, 4f * d, Color.parseColor("#330C285A"));
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            edge.setColor(STROKE);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(Math.max(1f, d));
+            cross.setStyle(Paint.Style.STROKE);
+            cross.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void setArmed(boolean a) {
+            if (armed == a) return;
+            armed = a;
+            invalidate();
+        }
+
+        private void drawCross(Canvas c, float cx, float cy, float size) {
+            float h = size / 2f;
+            float inset = size * 0.22f;
+            c.drawLine(cx - h + inset, cy - h + inset, cx + h - inset, cy + h - inset, cross);
+            c.drawLine(cx + h - inset, cy - h + inset, cx - h + inset, cy + h - inset, cross);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float radius = (armed ? TARGET_DP : TARGET_IDLE_DP) * d / 2f;
+            fill.setColor(armed ? BLUE : Color.WHITE);
+            c.drawCircle(cx, cy, radius, fill);
+            if (!armed) c.drawCircle(cx, cy, radius - edge.getStrokeWidth() / 2f, edge);
+            float size = (armed ? 40f : 18f) * d;
+            cross.setColor(armed ? Color.WHITE : DEEP);
+            cross.setAlpha(armed ? 255 : 191);
+            cross.setStrokeWidth(size * 0.10f);
+            drawCross(c, cx, cy, size);
         }
     }
 }
