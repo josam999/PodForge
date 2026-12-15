@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:46:00Z';
+window.__podforgeBuild = '2026-12-15T14:52:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -409,15 +409,35 @@ const feed = { pool: [], used: new Set(), busy: false, done: false, cooldown: 0,
    batch is instant; the chart's longer list drops in behind it for later
    batches without ever holding the spinner open. */
 const FEED_MAX = 240;
+/* A show is the same show whatever section it turned up in, so the guard is
+   everything already on the page - both grids - matched by id, by title and by
+   feed. Artwork alone is not an identity (dozens of reader feeds share one
+   cover), so instead each cover may repeat only twice. */
+const feedKey = (p) => normAr(String(p.title || ''));
+const feedArt = (p) => String(safeHttp(p.art) || '').replace(/\?.*$/, '');
 async function feedFillPool() {
   if (feed.filled) return;
   feed.filled = true;
-  document.querySelectorAll('#topGrid .card').forEach((c) => c.dataset.id && feed.used.add(c.dataset.id));
   const seen = new Set();
+  const artCount = new Map();
+  document.querySelectorAll('#view-discover .card').forEach((c) => {
+    const id = c.dataset.id;
+    const title = feedKey({ title: c.querySelector('.ct')?.textContent || '' });
+    const art = (c.querySelector('img')?.getAttribute('src') || '').replace(/\?.*$/, '');
+    if (id) { feed.used.add(id); seen.add(id); }
+    if (title) { feed.used.add(title); seen.add(title); }
+    if (art) artCount.set(art, (artCount.get(art) || 0) + 1);
+  });
   const take = (p) => {
-    const k = String(p.id || p.title || '');
-    if (!k || seen.has(k) || feed.used.has(k)) return false;
-    seen.add(k);
+    const id = String(p.id || '');
+    const title = feedKey(p);
+    const art = feedArt(p);
+    if (!id && !title) return false;
+    if ((id && (seen.has(id) || feed.used.has(id))) || (title && (seen.has(title) || feed.used.has(title)))) return false;
+    if (art && (artCount.get(art) || 0) >= 2) return false;
+    if (id) seen.add(id);
+    if (title) seen.add(title);
+    if (art) artCount.set(art, (artCount.get(art) || 0) + 1);
     return true;
   };
   const arabic = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc));
@@ -480,6 +500,8 @@ async function feedMore(dir) {
     }
     const cards = batch.map((p) => {
       if (p.id) feed.used.add(String(p.id));
+      const t = feedKey(p);
+      if (t) feed.used.add(t);
       return podcastCard(p);
     });
     if (dir === 'down') {
