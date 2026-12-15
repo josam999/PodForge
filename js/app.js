@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T02:39:45Z';
+window.__podforgeBuild = '2026-12-15T07:42:48Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -709,7 +709,10 @@ function reportSearch(q, shown) {
       q,
       n: shown.length,
       r: shown.slice(0, 6).map((p) => String(p.title || '')).filter(Boolean),
-      d: state.searchDegraded ? 'apple' : '',
+      /* degraded means the search came back with nothing and the edge could
+         not reach Apple. A query that still answered from the phone's own call
+         is not degraded, whatever the worker said. */
+      d: (state.searchDegraded && !shown.length) ? 'apple' : '',
     });
     fetch(WORKER + '/api/searchlog/report', {
       method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' },
