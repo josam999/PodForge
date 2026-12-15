@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-14T17:24:39Z';
+window.__podforgeBuild = 'dev';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -452,6 +452,10 @@ function pauseIcon() {
  * ---------------------------------------------------------------- */
 let searchTimer = null;
 let searchCtrl = null;
+/* Every search bumps a counter; an answer that belongs to an older query is
+   dropped instead of painting over the query the person is typing now. */
+let searchSeq = 0;
+let radioSeq = 0;
 
 function onSearch() {
   const q = $('#q').value.trim();
@@ -464,6 +468,7 @@ function onSearch() {
 }
 
 async function runSearch(q) {
+  const seq = ++searchSeq;
   if (!q || q.length < 2) {
     $('#resultsWrap').hidden = true;
     $('#resultsMoreWrap').hidden = true;
@@ -491,32 +496,53 @@ async function runSearch(q) {
   renderPersonBlock(q, []);
   const local = searchCatalog(q, 40);
   renderPodcastGrid(local, grid);
-  if (!local.length) skeletons(grid, 4);
-  finishSearch(q, local, local);
+  /* While the edge search is still out, an empty grid says "بندوّر" - never
+     "مفيش نتايج". The empty line is only allowed once everything has answered. */
+  if (!local.length) grid.innerHTML = '<p class="empty">بندوّر في كل البودكاست…</p>';
+  finishSearch(q, local, local, seq, 'local');
 
   // Apple's search answers when it feels like it; merge it in if it does.
   try {
     const data = await api('/api/search', { q, limit: 24 }, searchCtrl.signal);
+    if (seq !== searchSeq) return;
     state.searchDegraded = !!data.degraded;
     renderEpisodeHits(q, data.episodes || []);
     renderPersonBlock(q, data.episodes || []);
     if (!(data.episodes || []).length) {
-      episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
+      episodesDirect(q).then((eps) => {
+        if (seq !== searchSeq) return;
+        if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); }
+      }).catch(() => {});
     }
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
     const remote = (data.items || [])
       .filter((p) => !local.some((l) => (l.feed && l.feed === p.feed) || (l.id && l.id === p.id)))
-      .filter((p) => !(arabicQuery && localHasArabic) || isArabicTitle(p.title));
+      .filter((p) => !(arabicQuery && localHasArabic) || isArabicTitle(p.title))
+      .filter((p) => relevantRemote(p, q));
     const all = [...local, ...remote];
     if (remote.length) renderPodcastGrid(all, grid);
     else if (!local.length) renderPodcastGrid([], grid);
-    finishSearch(q, all, local);
+    finishSearch(q, all, local, seq, 'settled');
   } catch (err) {
-    if (err.name === 'AbortError') return;
-    episodesDirect(q).then((eps) => { if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); } }).catch(() => {});
-    finishSearch(q, local, local);
+    if (err.name === 'AbortError' || seq !== searchSeq) return;
+    episodesDirect(q).then((eps) => {
+      if (seq !== searchSeq) return;
+      if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); }
+    }).catch(() => {});
+    state.searchDegraded = true;
+    finishSearch(q, local, local, seq, 'failed');
   }
+}
+
+/* Apple answers a nonsense query with a full page of popular shows, so a
+   remote row is only kept when the words actually appear in it. Without this,
+   typing "زززززز" returned 24 unrelated podcasts under a confident count. */
+function relevantRemote(p, q) {
+  const terms = normAr(q).split(' ').filter((t) => t.length >= 2);
+  if (!terms.length) return false;
+  const hay = normAr(`${p.title || ''} ${p.author || ''} ${p.artist || ''} ${p.genre || ''}`);
+  return terms.some((t) => hay.includes(t));
 }
 
 /* A person is usually a guest, not a show owner, so a name has to reach the
@@ -673,17 +699,23 @@ function reportSearch(q, shown) {
   } catch (_) {}
 }
 
-function finishSearch(q, shown, local) {
-  reportSearch(q, shown);
+function finishSearch(q, shown, local, seq, mode = 'settled') {
+  if (seq != null && seq !== searchSeq) return;
+  const settled = mode === 'settled' || mode === 'failed';
+  /* one log row per query: the local pass and the merge are the same search */
+  if (settled) reportSearch(q, shown);
   const grid = $('#resultsGrid');
   const total = shown.length;
   const asRows = total > 0 && total <= 2;
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
   const personShown = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
-  $('#resultsEmpty').hidden = total > 0 || personShown;
-  $('#resultsEmpty').textContent = state.searchDegraded
-    ? 'مفيش نتايج في الدليل، وبحث أبل واقع دلوقتي. جرّب كلمة تانية أو بعد شوية.'
-    : 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
+  const emptyLine = $('#resultsEmpty');
+  emptyLine.hidden = !(settled && total === 0 && !personShown);
+  emptyLine.textContent = mode === 'failed'
+    ? 'مش قادرين نوصل للسيرفر دلوقتي. اللي فوق من الدليل المحفوظ على الجهاز. جرّب تحديث بعد شوية.'
+    : state.searchDegraded
+      ? 'مفيش نتايج في الدليل، وبحث أبل واقع دلوقتي. جرّب كلمة تانية أو بعد شوية.'
+      : 'مفيش نتايج بالاسم ده في الدليل. جرّب كلمة تانية، أو زوّد البودكاست بلينك الـ RSS بتاعه.';
   renderPodcastList(shown, grid, asRows);
   if (asRows) fillRowDescriptions(shown, grid);
 
@@ -875,6 +907,7 @@ async function loadRadio() {
 }
 
 async function runRadioSearch(q) {
+  const seq = ++radioSeq;
   const grid = $('#radioGrid');
   if (!q || q.length < 2) {
     loadRadio();
@@ -884,11 +917,14 @@ async function runRadioSearch(q) {
   skeletons(grid, 4);
   try {
     const data = await api('/api/radio', { q, limit: 40 });
+    if (seq !== radioSeq) return;
     const items = data.items || [];
     $('#radioEmpty').hidden = items.length > 0;
     renderRadio(items);
-  } catch {
-    grid.innerHTML = `<p class="empty">البحث وقع. جرّب تاني.</p>`;
+  } catch (err) {
+    if (seq !== radioSeq) return;
+    $('#radioEmpty').hidden = true;
+    grid.innerHTML = `<p class="empty">مش قادرين نوصل لمحطات الراديو دلوقتي. جرّب تاني.</p>`;
   }
 }
 
@@ -1520,7 +1556,10 @@ function near(a, b) {
    a blank results page. Every term that matches now counts, and when nothing
    matches outright a second pass allows a single-letter typo. */
 function searchCatalog(q, limit = 40) {
-  const base = normAr(q).split(' ').filter(Boolean);
+  /* normAr folds repeated letters, so "زززززز" comes back as one letter "ز" and
+     a one-letter term matches almost every show. A term has to be a word: two
+     letters or more, otherwise this query has nothing to match and says so. */
+  const base = normAr(q).split(' ').filter((t) => t.length >= 2);
   if (!base.length || !state.catalog.length) return [];
   const terms = base.map((t) => (t.length > 4 && t.startsWith('ال') ? t.slice(2) : t));
   const pass = (fuzzy, all) => {
