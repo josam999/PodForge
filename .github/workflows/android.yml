@@ -66,6 +66,9 @@ jobs:
           git config user.email "podforge-bot@users.noreply.github.com"
           git add podforge.apk
           git commit -m "Publish the Android APK build ${{ github.run_number }}" || echo "nothing to commit"
+          # main can move while a build runs; rebase before pushing so a busy
+          # commit hour cannot fail the release
+          git pull --rebase --autostash origin main
           git push
 
       # A release asset is the one link that never goes stale: it is not behind
