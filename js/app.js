@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T09:51:40Z';
+window.__podforgeBuild = '2026-12-15T12:17:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -41,6 +41,7 @@ const K = {
   last: 'podforge.last',
   repeat: 'podforge.repeat',
   auto: 'podforge.auto',
+  latest: 'podforge.latest',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1779,6 +1780,280 @@ function searchCatalog(q, limit = 40) {
 }
 
 /* ---------------------------------------------------------------- *
+ * أحدث الحلقات - the home strip that moves itself
+ *
+ * Source, in order: the shows he subscribes to, else the Egyptian shows in
+ * the bundled catalog. For each we read the show's own feed and keep its
+ * newest episode, so the strip is real episodes, newest first - never a
+ * made-up list. Four feeds, cached for half an hour on the phone.
+ * ---------------------------------------------------------------- */
+const LATEST_TTL = 30 * 60 * 1000;
+const LATEST_SHOWS = 6;   /* feeds we are willing to read on a cold home screen */
+const LATEST_PER_SHOW = 2; /* the newest one or two from each */
+const LATEST_CARDS = 12;
+const LATEST_EVERY = 4500;   /* how long a card holds the stage */
+const reduceMotion = () => {
+  try {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+const latest = { items: [], i: 0, tick: 0, hold: 0, held: false, busy: false };
+
+/* The first of these that is a real address. safeHttp('') answers with the page
+   itself, so an empty candidate has to be skipped before it is resolved. */
+function pickArt(...cands) {
+  for (const c of cands) {
+    if (!c) continue;
+    const u = safeHttp(c);
+    if (u && u !== location.href) return u;
+  }
+  return '';
+}
+
+function latestShows() {
+  const subs = (state.subs || []).filter((s) => s && s.feed && safeHttp(s.feed));
+  if (subs.length) return { shows: subs.slice(0, LATEST_SHOWS), from: 'subs' };
+  const cat = (state.catalog || []).filter((p) => p.feed && p.cc === 'eg' && safeHttp(p.feed));
+  return { shows: cat.slice(0, LATEST_SHOWS), from: 'catalog' };
+}
+
+async function latestLoad(force = false) {
+  const cache = readJson(K.latest, null);
+  if (!force && cache && Array.isArray(cache.items) && cache.items.length && Date.now() - (cache.at || 0) < LATEST_TTL) {
+    return cache.items;
+  }
+  const { shows } = latestShows();
+  if (!shows.length) return [];
+  const picked = await Promise.all(
+    shows.map(async (s) => {
+      try {
+        const f = await api('/api/feed', { u: s.feed });
+        const eps = (f.episodes || []).filter((e) => e && e.title && safeHttp(e.audio));
+        if (!eps.length) return null;
+        const show = {
+          id: s.id,
+          title: f.title || s.title,
+          art: pickArt(f.image, s.art),
+          feed: s.feed,
+          cc: s.cc || '',
+          genre: s.genre || '',
+        };
+        return eps
+          .slice()
+          .sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0))
+          .slice(0, LATEST_PER_SHOW)
+          .map((ep) => ({
+            ep: {
+              id: ep.id || ep.audio,
+              title: ep.title,
+              audio: ep.audio,
+              type: ep.type,
+              bytes: ep.bytes,
+              duration: Number(ep.duration) || 0,
+              date: ep.date || '',
+              image: pickArt(ep.image) || show.art,
+              link: ep.link || '',
+            },
+            show,
+          }));
+      } catch {
+        return null; /* one dead feed must not sink the strip */
+      }
+    })
+  );
+  const items = picked
+    .filter((x) => Array.isArray(x) && x.length)
+    .flat()
+    .sort((a, b) => Date.parse(b.ep.date || 0) - Date.parse(a.ep.date || 0))
+    .slice(0, LATEST_CARDS);
+  if (items.length) writeJson(K.latest, { at: Date.now(), items });
+  return items;
+}
+
+function latestStep() {
+  const cards = $$('.lcard', $('#latestStrip'));
+  if (cards.length < 2) return cards.length ? cards[0].offsetWidth : 0;
+  return Math.abs(cards[1].getBoundingClientRect().left - cards[0].getBoundingClientRect().left) || cards[0].offsetWidth;
+}
+
+function latestGo(n, instant) {
+  const strip = $('#latestStrip');
+  if (!strip) return;
+  const count = latest.items.length;
+  if (!count) return;
+  latest.i = ((n % count) + count) % count;
+  const rtl = getComputedStyle(strip).direction === 'rtl';
+  const left = (rtl ? -1 : 1) * latest.i * latestStep();
+  const smooth = !instant && !reduceMotion();
+  try {
+    strip.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+  } catch {
+    strip.scrollLeft = left;
+  }
+}
+
+function latestStop() {
+  if (latest.tick) clearInterval(latest.tick);
+  latest.tick = 0;
+}
+
+function latestStart() {
+  latestStop();
+  if (reduceMotion() || !latest.items.length) return;
+  latest.tick = setInterval(() => {
+    if (latest.held || document.hidden) return;
+    latestGo(latest.i + 1);
+  }, LATEST_EVERY);
+}
+
+function latestHold() {
+  latest.held = true;
+  if (latest.hold) clearTimeout(latest.hold);
+  latest.hold = 0;
+}
+
+function latestRelease() {
+  latest.held = false;
+  if (latest.hold) clearTimeout(latest.hold);
+  latest.hold = 0;
+  latestStart(); /* a fresh beat, so the next move is exactly one beat after the finger left */
+}
+
+function renderLatest(items) {
+  const wrap = $('#latestWrap');
+  const strip = $('#latestStrip');
+  if (!wrap || !strip) return;
+  latest.items = items;
+  latest.i = 0;
+  if (!items.length) {
+    wrap.hidden = true;
+    strip.innerHTML = '';
+    latestStop();
+    return;
+  }
+  strip.innerHTML = items
+    .map(({ ep, show }, n) => {
+      const art = pickArt(ep.image, show.art);
+      const dur = ep.duration > 0 ? fmtTime(ep.duration) : '';
+      const label = `${show.title} - ${ep.title}`;
+      return `<button class="lcard" type="button" data-n="${n}" aria-label="${esc(label)}">
+  <span class="lart">${
+    art
+      ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async">`
+      : `<svg class="ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>`
+  }</span>
+  <span class="lt">${esc(ep.title)}</span>
+  <span class="lshow">${esc(show.title)}</span>
+  <span class="lmeta">${dur ? `<span class="ldur">${esc(dur)}</span>` : ''}<span>${esc(ep.date ? fmtDate(ep.date) : '')}</span></span>
+</button>`;
+    })
+    .join('');
+  wrap.hidden = false;
+  latestGo(0, true);
+  latestStart();
+}
+
+function latestWire() {
+  const strip = $('#latestStrip');
+  if (!strip || strip.dataset.wired) return;
+  strip.dataset.wired = '1';
+
+  strip.addEventListener('click', (ev) => {
+    const card = ev.target.closest('.lcard');
+    if (!card) return;
+    const item = latest.items[Number(card.dataset.n)];
+    if (!item) return;
+    latestHold();
+    playEpisode(item.ep, item.show);
+  });
+
+  /* A finger or a mouse on the strip holds it still; it starts again a few
+     seconds after the last one leaves. */
+  strip.addEventListener('pointerenter', latestHold);
+  strip.addEventListener('pointerdown', latestHold);
+  strip.addEventListener('pointerleave', () => {
+    if (!strip.matches(':focus-within')) latestRelease();
+  });
+  strip.addEventListener('pointerup', () => {
+    if (!strip.matches(':hover') && !strip.matches(':focus-within')) latestRelease();
+  });
+  strip.addEventListener('pointercancel', () => {
+    if (!strip.matches(':hover') && !strip.matches(':focus-within')) latestRelease();
+  });
+  strip.addEventListener('focusin', latestHold);
+  strip.addEventListener('focusout', () => {
+    if (!strip.matches(':hover')) latestRelease();
+  });
+  strip.addEventListener('touchstart', latestHold, { passive: true });
+  strip.addEventListener('touchend', () => {
+    if (!strip.matches(':focus-within')) latestRelease();
+  }, { passive: true });
+
+  /* Mouse drag: touch already swipes natively. */
+  let dragging = false;
+  let startX = 0;
+  let startLeft = 0;
+  let moved = 0;
+  strip.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    dragging = true;
+    moved = 0;
+    startX = ev.clientX;
+    startLeft = strip.scrollLeft;
+    strip.style.scrollBehavior = 'auto';
+    strip.style.scrollSnapType = 'none';
+    strip.setPointerCapture?.(ev.pointerId);
+  });
+  strip.addEventListener('pointermove', (ev) => {
+    if (!dragging) return;
+    moved = ev.clientX - startX;
+    if (Math.abs(moved) > 3) ev.preventDefault();
+    strip.scrollLeft = startLeft + moved;
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    strip.style.scrollBehavior = '';
+    strip.style.scrollSnapType = '';
+    if (Math.abs(moved) > 6) {
+      const step = latestStep() || 1;
+      const movedCards = Math.round(Math.abs(moved) / step) * (moved > 0 ? -1 : 1);
+      latestGo(latest.i + movedCards);
+    }
+  };
+  strip.addEventListener('pointerup', endDrag);
+  strip.addEventListener('pointercancel', endDrag);
+  strip.addEventListener('pointerleave', endDrag);
+}
+
+async function buildLatest() {
+  const wrap = $('#latestWrap');
+  if (!wrap) return;
+  latestWire();
+  try {
+    const items = await latestLoad();
+    renderLatest(items);
+  } catch {
+    wrap.hidden = true; /* nothing to show: the section simply is not there */
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) latestStop();
+  else if (!latest.held) latestStart();
+});
+try {
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+    if (reduceMotion()) latestStop();
+    else if (!latest.held) latestStart();
+  });
+} catch {
+  /* older browsers: the media query is read at each advance instead */
+}
+
+/* ---------------------------------------------------------------- *
  * Boot
  * ---------------------------------------------------------------- */
 (async function boot() {
@@ -1788,6 +2063,7 @@ function searchCatalog(q, limit = 40) {
   await loadCatalog();
   renderArabicRow();
   loadTop();
+  buildLatest();
   await loadDownloads();
   updatePlayer();
   renderAccount();
