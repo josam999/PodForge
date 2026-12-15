@@ -39,7 +39,7 @@ public class OverlayService extends Service {
 
     /* The visible circle is the size of .searchbar .si in the app: 19px. The
        touch area is larger so a thumb can find it; nothing visible changes. */
-    static final float BUBBLE_DP = 12f;
+    static final float BUBBLE_DP = 25f;
     static final float TOUCH_DP = 36f;
 
     static final int BLUE = 0xFF1457C0;
