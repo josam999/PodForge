@@ -27,7 +27,21 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+
+      # When the build breaks, the reason belongs on the run page where it can
+      # be read, not buried in a log nobody can open without signing in.
+      - name: Explain the failure
+        if: failure()
+        run: |
+          {
+            echo '### Build output tail'
+            echo '```'
+            tail -n 80 /tmp/build.log || echo 'no log captured'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show what came out
         working-directory: android
