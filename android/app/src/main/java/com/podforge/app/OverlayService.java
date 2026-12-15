@@ -41,8 +41,11 @@ public class OverlayService extends Service {
     static final float TOUCH_DP = 56f;
     static final float BTN_DP = 36f;
     static final float BTN_WIN_DP = 48f;   /* button plus room for its shadow */
-    static final float ARC_DP = 100f;
-    static final float STEP_DEG = 30f;     /* five buttons across 120 degrees */
+    /* six buttons on one arc. The first pair is the arc he approved for five,
+       widened just enough to keep 16dp of air; a fan that would be pushed off
+       an edge moves to the next pair instead, which is wider and tighter. */
+    static final float[] FAN_RADIUS_DP = {125f, 150f, 166f};
+    static final float[] FAN_SPREAD_DEG = {120f, 100f, 90f};
     static final float EDGE_DP = 6f;       /* nothing closer than this to an edge */
     static final float DRAG_DP = 8f;       /* movement before a tap becomes a drag */
 
@@ -79,8 +82,10 @@ public class OverlayService extends Service {
     private int bubbleSize;
     private int touchSize;
     private WindowManager.LayoutParams bubbleLp;
-    private final View[] fan = new View[5];
+    private final View[] fan = new View[6];
+    private final float[][] fanPts = new float[6][2];
     private boolean fanOpen = false;
+    private boolean radioMode = false;
     private final View[] pills = new View[4];
     private boolean sleepOpen = false;
     private View target;
@@ -280,20 +285,27 @@ public class OverlayService extends Service {
         float cx = bubbleLp.x + touchSize / 2f;
         float cy = bubbleLp.y + touchSize / 2f;
         float dir = fanDirection();
-        float arc = ARC_DP * density;
         float half = BTN_DP * density / 2f;
         float edge = EDGE_DP * density;
-        float step = (float) Math.toRadians(STEP_DEG);
-        String[] icons = {playing ? Icon.PAUSE : Icon.PLAY, Icon.PREV, Icon.NEXT, Icon.SPEAKER, Icon.MOON};
 
-        for (int k = 0; k < 5; k++) {
-            float a = dir + (k - 2) * step;
-            float x = cx + (float) Math.cos(a) * arc;
-            float y = cy + (float) Math.sin(a) * arc;
-            x = Math.max(half + edge, Math.min(x, dm.widthPixels - half - edge));
-            y = Math.max(half + edge, Math.min(y, dm.heightPixels - half - edge));
+        /* the first arc whose six buttons all land on screen without more than
+           the 6dp clamp moving them */
+        for (int i = 0; i < FAN_RADIUS_DP.length; i++) {
+            float worst = placeFan(cx, cy, dir, FAN_RADIUS_DP[i] * density,
+                    FAN_SPREAD_DEG[i], dm.widthPixels, dm.heightPixels, half, edge);
+            if (worst <= 6f * density) break;
+        }
 
-            RoundButton b = new RoundButton(this, icons[k]);
+        for (int k = 0; k < 6; k++) {
+            String icon;
+            if (k == 0) icon = playing ? Icon.PAUSE : Icon.PLAY;
+            else if (k == 1) icon = Icon.PREV;
+            else if (k == 2) icon = Icon.NEXT;
+            else if (k == 3) icon = Icon.SPEAKER;
+            else if (k == 4) icon = Icon.MOON;
+            else icon = radioMode ? Icon.RADIO : Icon.BARS;
+
+            RoundButton b = new RoundButton(this, icon);
             b.setClickable(true);
             final int which = k;
             b.setOnClickListener(new View.OnClickListener() {
@@ -305,8 +317,8 @@ public class OverlayService extends Service {
                     win, win, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
-            lp.x = Math.round(x - win / 2f);
-            lp.y = Math.round(y - win / 2f);
+            lp.x = Math.round(fanPts[k][0] - win / 2f);
+            lp.y = Math.round(fanPts[k][1] - win / 2f);
             try {
                 wm.addView(b, lp);
                 fan[k] = b;
@@ -315,8 +327,27 @@ public class OverlayService extends Service {
         fanOpen = true;
     }
 
+    /** Fills fanPts for one radius and spread, and reports the worst clamp used. */
+    private float placeFan(float cx, float cy, float dir, float radius, float spreadDeg,
+                           int width, int height, float half, float edge) {
+        float step = (float) Math.toRadians(spreadDeg / 5f);
+        float worst = 0f;
+        for (int k = 0; k < 6; k++) {
+            float a = dir + (k - 2.5f) * step;
+            float x = cx + (float) Math.cos(a) * radius;
+            float y = cy + (float) Math.sin(a) * radius;
+            float px = Math.max(half + edge, Math.min(x, width - half - edge));
+            float py = Math.max(half + edge, Math.min(y, height - half - edge));
+            float moved = (float) Math.hypot(px - x, py - y);
+            if (moved > worst) worst = moved;
+            fanPts[k][0] = px;
+            fanPts[k][1] = py;
+        }
+        return worst;
+    }
+
     private void closeFan() {
-        for (int k = 0; k < 5; k++) {
+        for (int k = 0; k < 6; k++) {
             if (fan[k] != null) {
                 try { wm.removeView(fan[k]); } catch (Exception ignored) { }
                 fan[k] = null;
@@ -444,6 +475,13 @@ public class OverlayService extends Service {
             openSleep();
             return;
         }
+        if (which == 5) {
+            /* the mode switch: flip, swap its own icon, tell the page */
+            radioMode = !radioMode;
+            if (fan[5] instanceof RoundButton) ((RoundButton) fan[5]).setIcon(radioMode ? Icon.RADIO : Icon.BARS);
+            command(radioMode ? "radio" : "episodes");
+            return;
+        }
         if (which == 1) command("prev");
         else if (which == 2) command("next");
         else command("toggle");
@@ -495,7 +533,12 @@ public class OverlayService extends Service {
         try {
             org.json.JSONObject o = new org.json.JSONObject(lastState);
             playing = o.optBoolean("playing", playing);
+            boolean wasRadio = radioMode;
+            radioMode = "radio".equals(o.optString("view", radioMode ? "radio" : ""));
             if (dot != null) dot.setPlaying(playing);
+            if (wasRadio != radioMode && fanOpen && fan[5] instanceof RoundButton) {
+                ((RoundButton) fan[5]).setIcon(radioMode ? Icon.RADIO : Icon.BARS);
+            }
         } catch (Exception ignored) { }
     }
 
@@ -670,7 +713,7 @@ public class OverlayService extends Service {
     static class RoundButton extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final String icon;
+        private String icon;
         private final float d;
 
         RoundButton(Context c, String icon) {
@@ -683,6 +726,12 @@ public class OverlayService extends Service {
             edge.setColor(STROKE);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(Math.max(1f, d));
+        }
+
+        void setIcon(String name) {
+            if (icon.equals(name)) return;
+            icon = name;
+            invalidate();
         }
 
         @Override
