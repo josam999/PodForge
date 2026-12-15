@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T12:21:00Z';
+window.__podforgeBuild = '2026-12-15T12:24:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1872,6 +1872,25 @@ async function latestLoad(force = false) {
   return items;
 }
 
+/* A card that is only half in view gets cut at the container edge, which reads
+   as a broken card. The edge it is cut on is masked so it fades out instead.
+   The edge a card starts on is never masked, so a card that is fully in view
+   is never touched. At the very end of the strip there is nothing beyond the
+   last card, so the mask comes off there too. */
+const LATEST_FADE = 36;
+function latestEdges() {
+  const strip = $('#latestStrip');
+  if (!strip) return;
+  const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+  const atEnd = Math.abs(strip.scrollLeft) >= max - 2;
+  const rtl = getComputedStyle(strip).direction === 'rtl';
+  const to = rtl ? 'to left' : 'to right';
+  const mask = atEnd || max < 8 ? '' : `linear-gradient(${to}, #000 calc(100% - ${LATEST_FADE}px), transparent 100%)`;
+  if (strip.style.maskImage === mask) return;
+  strip.style.maskImage = mask;
+  strip.style.webkitMaskImage = mask;
+}
+
 function latestStep() {
   const cards = $$('.lcard', $('#latestStrip'));
   if (cards.length < 2) return cards.length ? cards[0].offsetWidth : 0;
@@ -1952,6 +1971,7 @@ function renderLatest(items) {
     .join('');
   wrap.hidden = false;
   latestGo(0, true);
+  latestEdges();
   latestStart();
 }
 
@@ -1959,6 +1979,17 @@ function latestWire() {
   const strip = $('#latestStrip');
   if (!strip || strip.dataset.wired) return;
   strip.dataset.wired = '1';
+
+  let edgeTick = 0;
+  const queueEdges = () => {
+    if (edgeTick) return;
+    edgeTick = requestAnimationFrame(() => {
+      edgeTick = 0;
+      latestEdges();
+    });
+  };
+  strip.addEventListener('scroll', queueEdges, { passive: true });
+  window.addEventListener('resize', queueEdges);
 
   strip.addEventListener('click', (ev) => {
     const card = ev.target.closest('.lcard');
