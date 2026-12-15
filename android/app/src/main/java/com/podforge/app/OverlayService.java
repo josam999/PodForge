@@ -33,6 +33,7 @@ public class OverlayService extends Service {
 
     private static OverlayService live;
     private static String lastState = "";
+    private static boolean bridgeAlive = false;
 
     private WindowManager wm;
     private View bubble;
@@ -40,7 +41,7 @@ public class OverlayService extends Service {
     private TextView panelTitle;
     private TextView playBtn;
     private TextView radioBtn;
-    private SeekBar volumeBar;
+    private TextView volumeLabel;
     private android.database.ContentObserver volumeObserver;
     private boolean panelShown = false;
     private boolean radioMode = false;
@@ -55,7 +56,7 @@ public class OverlayService extends Service {
         startForeground(1, buildNotification());
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        bubbleSize = (int) (56 * dm.density);
+        bubbleSize = (int) (64 * dm.density);
         addBubble();
     }
 
@@ -101,9 +102,22 @@ public class OverlayService extends Service {
         try {
             wm.addView(bubble, bubbleLp);
         } catch (Exception e) {
+            /* Almost always the overlay permission. Say so instead of leaving a
+               service running with nothing on screen, and try again shortly in
+               case the permission lands while we wait. */
             bubble = null;
+            toast("محتاج إذن «العرض فوق التطبيقات» عشان الدايرة تظهر");
+            android.os.Handler h = new android.os.Handler(getMainLooper());
+            for (int i = 1; i <= 5; i++) {
+                h.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (bubble == null) addBubble();
+                    }
+                }, 1500L * i);
+            }
             return;
         }
+        b.setClickable(true);
         b.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downX, downY;
@@ -268,27 +282,39 @@ public class OverlayService extends Service {
         volLabel.setTextColor(Color.parseColor("#7B8AA5"));
         panel.addView(volLabel);
 
-        /* The slider is the phone's media volume, not a volume inside the app:
-           it drives AudioManager.STREAM_MUSIC exactly like the side buttons do,
-           and FLAG_SHOW_UI is what makes the phone's own indicator appear while
-           he drags. The observer keeps the knob honest when he uses the side
-           buttons instead. */
+        /* The volume is the phone's own. Tapping the speaker raises media volume
+           by one step with FLAG_SHOW_UI, which is exactly what the side buttons
+           do, so the phone's own indicator appears and there is never a second
+           slider of ours on screen. Long press lowers it. */
         final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        volumeBar = new SeekBar(this);
-        if (am != null) {
-            volumeBar.setMax(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-            volumeBar.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC));
-        }
-        volumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
-                if (fromUser && am != null) {
-                    am.setStreamVolume(AudioManager.STREAM_MUSIC, p, AudioManager.FLAG_SHOW_UI);
+        final TextView speaker = roundButton("🔊", 44);
+        speaker.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (am != null) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
                 }
             }
-            @Override public void onStartTrackingTouch(SeekBar sb) { }
-            @Override public void onStopTrackingTouch(SeekBar sb) { }
         });
-        panel.addView(volumeBar);
+        speaker.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
+                if (am != null) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                }
+                return true;
+            }
+        });
+        LinearLayout volRow = new LinearLayout(this);
+        volRow.setOrientation(LinearLayout.HORIZONTAL);
+        volRow.setGravity(Gravity.CENTER_VERTICAL);
+        volRow.setPadding(0, (int) (10 * d), 0, 0);
+        TextView volLabel = new TextView(this);
+        volLabel.setText("الصوت");
+        volLabel.setTextSize(11);
+        volLabel.setTextColor(Color.parseColor("#7B8AA5"));
+        volLabel.setPadding(0, 0, (int) (10 * d), 0);
+        volRow.addView(volLabel);
+        volRow.addView(speaker);
+        panel.addView(volRow);
         watchSystemVolume();
 
         TextView close = chip("إغلاق");
@@ -309,10 +335,7 @@ public class OverlayService extends Service {
             volumeObserver = new android.database.ContentObserver(new android.os.Handler(getMainLooper())) {
                 @Override
                 public void onChange(boolean self) {
-                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null && volumeBar != null) {
-                        volumeBar.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC));
-                    }
+                    /* nothing of ours to move: the phone draws its own indicator */
                 }
             };
             getContentResolver().registerContentObserver(
@@ -344,6 +367,9 @@ public class OverlayService extends Service {
     }
 
     private void command(String c) {
+        if (!bridgeAlive) {
+            toast("الصفحة لسه بتفتح، جرّب بعد لحظة");
+        }
         if (c.startsWith("sleep:")) {
             MainActivity.sendCommand("\"sleep\"," + c.substring(6));
             return;
@@ -366,9 +392,14 @@ public class OverlayService extends Service {
     }
 
     public static void onPageState(String json) {
+        bridgeAlive = true;
         lastState = json == null ? "" : json;
         OverlayService s = live;
         if (s != null) s.applyState();
+    }
+
+    public static void setBridgeAlive(boolean alive) {
+        bridgeAlive = alive;
     }
 
     public static void showBubbleFromApp() {
@@ -378,7 +409,16 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        /* Every start is a chance to put the bubble back, which is how the app
+           recovers after the permission is granted. */
+        if (bubble == null) addBubble();
         return START_STICKY;
+    }
+
+    private void toast(String text) {
+        try {
+            android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show();
+        } catch (Exception ignored) { }
     }
 
     @Override
