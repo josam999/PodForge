@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T07:45:25Z';
+window.__podforgeBuild = '2026-12-15T07:47:40Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -526,11 +526,16 @@ async function runSearch(q) {
     state.searchDegraded = !!data.degraded;
     renderEpisodeHits(q, data.episodes || []);
     renderPersonBlock(q, data.episodes || []);
+    /* When the edge has no episodes the phone asks Apple itself, and that
+       answer lands a moment later. The log entry waits for it, so a query the
+       person did get episodes for is never written down as degraded. */
+    let pendingEps = null;
     if (!(data.episodes || []).length) {
-      episodesDirect(q).then((eps) => {
-        if (seq !== searchSeq) return;
+      pendingEps = episodesDirect(q).then((eps) => {
+        if (seq !== searchSeq) return [];
         if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); }
-      }).catch(() => {});
+        return eps;
+      }).catch(() => []);
     }
     const arabicQuery = /[\u0600-\u06FF]/.test(q);
     const localHasArabic = local.some((p) => isArabicTitle(p.title));
@@ -541,7 +546,7 @@ async function runSearch(q) {
     const all = [...local, ...remote];
     if (remote.length) renderPodcastGrid(all, grid);
     else if (!local.length) renderPodcastGrid([], grid);
-    finishSearch(q, all, local, seq, 'settled');
+    finishSearch(q, all, local, seq, 'settled', pendingEps);
   } catch (err) {
     if (err.name === 'AbortError' || seq !== searchSeq) return;
     episodesDirect(q).then((eps) => {
@@ -549,7 +554,7 @@ async function runSearch(q) {
       if (eps.length) { renderEpisodeHits(q, eps); renderPersonBlock(q, eps); saveEpisodes(q, eps); }
     }).catch(() => {});
     state.searchDegraded = true;
-    finishSearch(q, local, local, seq, 'failed');
+    finishSearch(q, local, local, seq, 'failed', null);
   }
 }
 
@@ -721,7 +726,7 @@ function reportSearch(q, shown, nothingFound) {
   } catch (_) {}
 }
 
-function finishSearch(q, shown, local, seq, mode = 'settled') {
+function finishSearch(q, shown, local, seq, mode = 'settled', pendingEps = null) {
   if (seq != null && seq !== searchSeq) return;
   const settled = mode === 'settled' || mode === 'failed';
   const grid = $('#resultsGrid');
@@ -730,9 +735,18 @@ function finishSearch(q, shown, local, seq, mode = 'settled') {
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
   const personShown = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
   const episodesShown = (() => { const w = document.getElementById('epHitsWrap'); return !!w && !w.hidden; })();
-  /* one log row per query, and it is only "degraded" when the person got
-     nothing at all: no shows, no person card, no episode rows. */
-  if (settled) reportSearch(q, shown, total === 0 && !personShown && !episodesShown);
+  /* one log row per query, written once the last answer is in, and only
+     "degraded" when the person got nothing at all: no shows, no person card,
+     no episode rows. */
+  if (settled) {
+    const writeReport = () => {
+      if (seq != null && seq !== searchSeq) return;
+      const p2 = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
+      const e2 = (() => { const w = document.getElementById('epHitsWrap'); return !!w && !w.hidden; })();
+      reportSearch(q, shown, total === 0 && !p2 && !e2);
+    };
+    if (pendingEps) pendingEps.then(writeReport); else writeReport();
+  }
   const emptyLine = $('#resultsEmpty');
   emptyLine.hidden = !(settled && total === 0 && !personShown);
   emptyLine.textContent = mode === 'failed'
