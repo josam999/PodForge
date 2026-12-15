@@ -16,6 +16,8 @@ import android.graphics.RectF;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -56,6 +58,13 @@ public class OverlayService extends Service {
     static final float PILL_WIN_H_DP = 38f;
     static final float PILL_INSET_DP = 4f;
 
+    /* one turn an hour is 0.1 degrees a second: a one-second tick moves the
+       edge by a hundredth of a pixel, so it reads as continuous without an
+       animation loop */
+    static final long TURN_MS = 3600000L;
+    static final float RIPPLE_DP = 100f;      /* the ripple window, wider than the ring it draws */
+    static final float RIPPLE_MS = 260f;
+
     static final float TARGET_DP = 64f;       /* the target once it is armed */
     static final float TARGET_IDLE_DP = 40f;
     static final float TARGET_LIFT_DP = 64f;  /* its centre above the bottom edge */
@@ -88,6 +97,9 @@ public class OverlayService extends Service {
     private boolean radioMode = false;
     private final View[] pills = new View[4];
     private boolean sleepOpen = false;
+    private View ripple;
+    private Ripple rippleView;
+    private WindowManager.LayoutParams rippleLp;
     private View target;
     private TargetView targetView;
     private boolean targetShown = false;
@@ -95,6 +107,15 @@ public class OverlayService extends Service {
     private float density;
 
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (dot != null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm == null || pm.isInteractive()) dot.invalidate();
+            }
+            handler.postDelayed(this, 1000L);
+        }
+    };
     private final Runnable retry = new Runnable() {
         @Override public void run() {
             if (bubble == null) addBubble();
@@ -163,6 +184,31 @@ public class OverlayService extends Service {
         bubbleLp.gravity = Gravity.TOP | Gravity.START;
         bubbleLp.x = Math.round(16 * density);
         bubbleLp.y = Math.round(240 * density);
+
+        /* the ripple goes in first: overlay windows stack in the order they are
+           added, so this keeps it under the circle and under the fan, and being
+           not touchable it can never eat a tap */
+        if (ripple != null) {
+            try { wm.removeView(ripple); } catch (Exception ignored) { }
+            ripple = null;
+            rippleView = null;
+        }
+        int rip = Math.round(RIPPLE_DP * density);
+        rippleView = new Ripple(this);
+        rippleLp = new WindowManager.LayoutParams(
+                rip, rip, overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
+        rippleLp.gravity = Gravity.TOP | Gravity.START;
+        placeRipple();
+        try {
+            wm.addView(rippleView, rippleLp);
+            ripple = rippleView;
+        } catch (Exception ignored) {
+            rippleView = null;
+        }
+
         try {
             wm.addView(bubble, bubbleLp);
         } catch (Exception e) {
@@ -177,6 +223,8 @@ public class OverlayService extends Service {
         }
         dot.setClickable(true);
         dot.setPlaying(playing);
+        handler.removeCallbacks(tick);
+        handler.postDelayed(tick, 1000L);
         dot.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downX, downY;
@@ -217,6 +265,7 @@ public class OverlayService extends Service {
                         try {
                             wm.updateViewLayout(bubble, bubbleLp);
                         } catch (Exception ignored) { }
+                        moveRipple();
                         updateArmed();
                         return true;
                     }
@@ -226,6 +275,7 @@ public class OverlayService extends Service {
                             hideTarget();
                             if (drop) removeBubble();
                         } else if (System.currentTimeMillis() - downAt < 400 && bubble != null) {
+                            if (rippleView != null) rippleView.burst();
                             toggleFan();
                         }
                         return true;
@@ -450,6 +500,19 @@ public class OverlayService extends Service {
         if (dot != null) dot.setArmed(armed);
     }
 
+    private void placeRipple() {
+        if (rippleLp == null || bubbleLp == null) return;
+        int rip = Math.round(RIPPLE_DP * density);
+        rippleLp.x = bubbleLp.x + touchSize / 2 - rip / 2;
+        rippleLp.y = bubbleLp.y + touchSize / 2 - rip / 2;
+    }
+
+    private void moveRipple() {
+        if (ripple == null) return;
+        placeRipple();
+        try { wm.updateViewLayout(ripple, rippleLp); } catch (Exception ignored) { }
+    }
+
     private void hideTarget() {
         if (target != null) {
             try { wm.removeView(target); } catch (Exception ignored) { }
@@ -516,6 +579,11 @@ public class OverlayService extends Service {
             bubble = null;
             dot = null;
         }
+        if (ripple != null) {
+            try { wm.removeView(ripple); } catch (Exception ignored) { }
+            ripple = null;
+            rippleView = null;
+        }
         toast("اتشالت. ترجّعها من زرار «إظهار الدايرة» في الإشعار");
     }
 
@@ -576,6 +644,7 @@ public class OverlayService extends Service {
 
     /** Everything this service put on the screen, taken off again. */
     private void teardown() {
+        handler.removeCallbacks(tick);
         closeFan();
         closeSleep();
         hideTarget();
@@ -583,6 +652,11 @@ public class OverlayService extends Service {
             try { wm.removeView(bubble); } catch (Exception ignored) { }
             bubble = null;
             dot = null;
+        }
+        if (ripple != null) {
+            try { wm.removeView(ripple); } catch (Exception ignored) { }
+            ripple = null;
+            rippleView = null;
         }
     }
 
@@ -627,6 +701,7 @@ public class OverlayService extends Service {
      */
     static class Dot extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF arcBox = new RectF();
@@ -640,8 +715,11 @@ public class OverlayService extends Service {
         Dot(Context c, int visualSize) {
             super(c);
             fill.setColor(BLUE);
+            /* the shadow belongs to the light in the room, not to the disc, so a
+               separate pass draws it and that pass does not turn */
+            shade.setColor(BLUE);
             float margin = (TOUCH_DP - BUBBLE_DP) / 2f;
-            fill.setShadowLayer(Math.min(visualSize * 0.20f, margin * 0.70f), 0f, visualSize * 0.07f,
+            shade.setShadowLayer(Math.min(visualSize * 0.20f, margin * 0.70f), 0f, visualSize * 0.07f,
                     Color.parseColor("#660B1B33"));
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             rim.setStyle(Paint.Style.STROKE);
@@ -671,6 +749,19 @@ public class OverlayService extends Service {
             float r = Math.min(w, h) / 2f;
             float visual = armed ? r * (20f / TOUCH_DP) : r * BUBBLE_DP / TOUCH_DP;
 
+            /* the shadow lies flat on the screen and does not turn with the disc */
+            shade.setShader(null);
+            shade.setAlpha(255);
+            c.drawCircle(cx, cy, visual, shade);
+
+            /* One turn an hour, read from the clock rather than counted, so it
+               cannot drift and there is no seam where it wraps. Only the disc
+               turns: the gradient and the rim highlight travel round the edge,
+               and the bars below stay upright. */
+            float deg = (SystemClock.elapsedRealtime() % TURN_MS) * 360f / TURN_MS;
+            int turn = c.save();
+            c.rotate(deg, cx, cy);
+
             fill.setShader(new android.graphics.LinearGradient(0f, cy - visual, 0f, cy + visual,
                     Color.parseColor("#2E7BF6"), Color.parseColor("#0F3F86"),
                     android.graphics.Shader.TileMode.CLAMP));
@@ -691,6 +782,7 @@ public class OverlayService extends Service {
             } else {
                 c.drawArc(arcBox, 200f, 140f, false, rim);
             }
+            c.restoreToCount(turn);
 
             float t = (System.currentTimeMillis() % 100000L) / 1000f;
             float bw = visual * 0.13f;
@@ -706,6 +798,51 @@ public class OverlayService extends Service {
             }
 
             if (playing) postInvalidateOnAnimation();
+        }
+    }
+
+    /**
+     * Two rings out of the circle on a tap. It lives in its own window under
+     * the circle, draws nothing at all while idle, and cannot take a touch.
+     */
+    static class Ripple extends View {
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long startAt = -1L;
+        private final float d;
+
+        Ripple(Context c) {
+            super(c);
+            d = c.getResources().getDisplayMetrics().density;
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setColor(0xFF2E7BF6);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        void burst() {
+            startAt = SystemClock.uptimeMillis();
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (startAt < 0L) return;
+            float t = (SystemClock.uptimeMillis() - startAt) / RIPPLE_MS;
+            if (t >= 1f) {
+                startAt = -1L;
+                return;
+            }
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            for (int i = 0; i < 2; i++) {
+                float tt = t - i * 0.14f;
+                if (tt <= 0f) continue;
+                if (tt > 1f) tt = 1f;
+                float radius = (BUBBLE_DP / 2f + 26f * tt) * d;
+                ring.setAlpha((int) (110f * (1f - tt)));
+                ring.setStrokeWidth((2.4f - 1.2f * tt) * d);
+                c.drawCircle(cx, cy, radius, ring);
+            }
+            postInvalidateOnAnimation();
         }
     }
 
