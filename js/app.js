@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:14:00Z';
+window.__podforgeBuild = '2026-12-15T13:19:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1136,6 +1136,21 @@ function stationInitials(name) {
   const ini = words.map((w) => Array.from(w)[0]).join('');
   return (ini || clean.slice(0, 2) || '؟').toUpperCase();
 }
+/* A logo that loads but is a 1x1 pixel (the directory is full of them) is as
+   empty as a broken one, so it is swapped for the station's own tile too. */
+function guardLogo(im, st, cls) {
+  if (!im) return;
+  const swap = () => {
+    const box = im.closest('.' + cls);
+    if (box) box.outerHTML = stationTile({ ...st, art: '' }, cls);
+  };
+  im.addEventListener('error', swap);
+  im.addEventListener('load', () => {
+    if (im.naturalWidth < 8 || im.naturalHeight < 8) swap();
+  });
+  if (im.complete && im.naturalWidth < 8) swap();
+}
+
 function stationTile(st, cls = 'tlogo') {
   const name = String(st.title || '');
   const art = safeHttp(st.art);
@@ -1175,8 +1190,7 @@ function renderRadio(items) {
         <span class="rtags">${esc((first.tags || []).join(' · ') || [first.codec, first.bitrate ? first.bitrate + 'k' : ''].filter(Boolean).join(' · ') || 'راديو')}</span>
       </span>
       <button class="rplay" type="button" aria-label="شغّل ${esc(first.title)}">${PLAY_ICON}</button>`;
-    const im = hero.querySelector('img');
-    if (im) im.addEventListener('error', () => { im.closest('.rlogo').outerHTML = stationTile({ ...first, art: '' }, 'rlogo'); });
+    guardLogo(hero.querySelector('img'), first, 'rlogo');
     hero.onclick = () => playStation(first);
     heroWrap.hidden = false;
   }
@@ -1191,8 +1205,7 @@ function renderRadio(items) {
       ${stationTile(st)}
       <span class="tname">${esc(st.title)}</span>
       <span class="ttags">${esc(tags)}</span>`;
-    const im = btn.querySelector('img');
-    if (im) im.addEventListener('error', () => { im.closest('.tlogo').outerHTML = stationTile({ ...st, art: '' }); });
+    guardLogo(btn.querySelector('img'), st, 'tlogo');
     btn.addEventListener('click', () => playStation(st));
     grid.appendChild(btn);
   });
