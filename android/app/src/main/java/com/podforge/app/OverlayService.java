@@ -276,12 +276,6 @@ public class OverlayService extends Service {
         chipsRow.addView(s60);
         panel.addView(chipsRow);
 
-        TextView volLabel = new TextView(this);
-        volLabel.setText("الصوت");
-        volLabel.setTextSize(11);
-        volLabel.setTextColor(Color.parseColor("#7B8AA5"));
-        panel.addView(volLabel);
-
         /* The volume is the phone's own. Tapping the speaker raises media volume
            by one step with FLAG_SHOW_UI, which is exactly what the side buttons
            do, so the phone's own indicator appears and there is never a second
