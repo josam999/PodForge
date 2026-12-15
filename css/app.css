@@ -833,3 +833,44 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .mode.on{background:var(--circle-fill);color:#fff;border-color:transparent;
   box-shadow:0 8px 18px rgba(20,87,192,.28)}
 .mode:active{transform:scale(.96)}
+
+/* ---------------- أحدث الحلقات: a strip that moves itself ----------------
+   A native scroll-snap strip: swiping and snapping come from the platform, and
+   the auto-advance is a smooth scroll of a composited layer, so nothing in the
+   page is laid out or repainted while it moves. */
+.latest{
+  display:flex;gap:var(--sp-12);
+  overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  padding-bottom:var(--sp-2);
+  scroll-behavior:smooth;
+}
+.latest::-webkit-scrollbar{display:none}
+@media (prefers-reduced-motion: reduce){ .latest{scroll-behavior:auto} }
+.lcard{
+  flex:0 0 68%;
+  min-width:0;
+  scroll-snap-align:start;
+  background:var(--card);
+  border:1px solid rgba(221,230,244,.9);
+  border-radius:var(--r);
+  padding:var(--sp-8);
+  box-shadow:var(--shadow-sm);
+  text-align:start;
+  display:flex;flex-direction:column;gap:var(--sp-8);
+}
+.lcard:active{transform:scale(.985)}
+.lcard .lart{
+  position:relative;aspect-ratio:16/10;border-radius:13px;overflow:hidden;
+  background:var(--blue50);display:grid;place-items:center;color:var(--blue400);
+}
+.lcard .lart img{width:100%;height:100%;object-fit:cover}
+.lcard .lart .ph{width:26%;height:26%;opacity:.5}
+.lcard .lt{font-size:13px;font-weight:700;color:var(--ink);line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lcard .lshow{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcard .lmeta{display:flex;align-items:center;gap:var(--sp-6);font-size:11px;color:var(--ink3);margin-top:auto}
+.lcard .ldur{font-variant-numeric:tabular-nums;background:var(--blue50);color:var(--blue700);
+  border-radius:999px;padding:3px var(--sp-8);font-weight:700}
