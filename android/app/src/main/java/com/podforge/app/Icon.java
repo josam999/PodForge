@@ -26,6 +26,7 @@ final class Icon extends View {
     static final String MOON = "moon";
     static final String POWER = "power";
     static final String RADIO = "radio";
+    static final String BARS = "bars";
     static final String MIC = "mic";
     static final String X = "x";
 
@@ -129,13 +130,22 @@ final class Icon extends View {
             c.drawRoundRect(new RectF(10.9f, 3.2f, 13.1f, 11.8f), 1.1f, 1.1f, fill);
 
         } else if (RADIO.equals(name)) {
-            stroke.setStrokeWidth(1.9f);
-            c.drawRoundRect(new RectF(3.2f, 8f, 20.8f, 19.6f), 2.4f, 2.4f, stroke);
-            c.drawCircle(15.6f, 13.8f, 2.6f, fill);
-            c.drawRoundRect(new RectF(6f, 12f, 11f, 13.9f), 0.95f, 0.95f, fill);
-            c.drawRoundRect(new RectF(6f, 15.4f, 11f, 17.3f), 0.95f, 0.95f, fill);
+            /* a filled set reads at 17dp where an outline turns to mush: the
+               body is solid and the speaker and dial are punched back to the
+               white of the button */
+            Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
+            white.setColor(0xFFFFFFFF);
+            c.drawRoundRect(new RectF(3f, 9.5f, 21f, 20f), 2.2f, 2.2f, fill);
             stroke.setStrokeWidth(1.7f);
-            c.drawLine(8f, 8f, 15.5f, 4f, stroke);
+            c.drawLine(15.2f, 9.5f, 18.6f, 4.6f, stroke);
+            c.drawCircle(7.6f, 14.8f, 2.5f, white);
+            c.drawRoundRect(new RectF(12.2f, 13.2f, 18.2f, 14.7f), 0.75f, 0.75f, white);
+            c.drawRoundRect(new RectF(12.2f, 16.4f, 18.2f, 17.9f), 0.75f, 0.75f, white);
+
+        } else if (BARS.equals(name)) {
+            c.drawRoundRect(new RectF(4.85f, 8.4f, 7.95f, 15.6f), 1.55f, 1.55f, fill);
+            c.drawRoundRect(new RectF(10.45f, 5.05f, 13.55f, 18.95f), 1.55f, 1.55f, fill);
+            c.drawRoundRect(new RectF(16.05f, 6.95f, 19.15f, 17.05f), 1.55f, 1.55f, fill);
 
         } else if (MIC.equals(name)) {
             c.drawRoundRect(new RectF(9.2f, 3f, 14.8f, 13.4f), 2.8f, 2.8f, fill);
