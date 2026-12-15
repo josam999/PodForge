@@ -37,9 +37,13 @@ jobs:
         if: failure()
         run: |
           {
+            echo '### Compile errors'
+            echo '```'
+            grep -n -B2 -A6 'error:' /tmp/build.log | head -80 || echo 'no compile error lines'
+            echo '```'
             echo '### Build output tail'
             echo '```'
-            tail -n 80 /tmp/build.log || echo 'no log captured'
+            tail -n 40 /tmp/build.log || echo 'no log captured'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
