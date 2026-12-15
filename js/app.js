@@ -493,7 +493,7 @@ async function runSearch(q) {
     renderPersonBlock(q, []);
     const line = $('#resultsEmpty');
     line.hidden = false;
-    line.textContent = 'الكلمة دي قصيرة أوي. اكتب حرفين على الأقل.';
+    line.textContent = 'مفيش كلمة ندوّر بيها في ده. اكتب اسم بودكاست أو حرفين على الأقل.';
     return;
   }
   if (searchCtrl) searchCtrl.abort();
