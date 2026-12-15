@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T12:17:00Z';
+window.__podforgeBuild = '2026-12-15T12:21:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1941,7 +1941,7 @@ function renderLatest(items) {
       return `<button class="lcard" type="button" data-n="${n}" aria-label="${esc(label)}">
   <span class="lart">${
     art
-      ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async">`
+      ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" draggable="false">`
       : `<svg class="ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>`
   }</span>
   <span class="lt">${esc(ep.title)}</span>
@@ -2019,8 +2019,10 @@ function latestWire() {
     strip.style.scrollSnapType = '';
     if (Math.abs(moved) > 6) {
       const step = latestStep() || 1;
-      const movedCards = Math.round(Math.abs(moved) / step) * (moved > 0 ? -1 : 1);
-      latestGo(latest.i + movedCards);
+      const away = Math.abs(moved);
+      /* a short flick still moves one card; longer drags count the cards crossed */
+      const cards = away < step * 0.35 ? 1 : Math.max(1, Math.round(away / step));
+      latestGo(latest.i + cards * (moved > 0 ? -1 : 1));
     }
   };
   strip.addEventListener('pointerup', endDrag);
