@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:23:00Z';
+window.__podforgeBuild = '2026-12-15T13:52:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1180,7 +1180,9 @@ function renderRadio(items) {
   const grid = $('#radioGrid');
   const hero = $('#radioHero');
   const heroWrap = $('#radioHeroWrap');
-  const list = (items || []).slice(0, 24);
+  /* The directory answers with up to 40 for a country and he knows that list:
+     the strip shows all of them, not a first page of them. */
+  const list = (items || []).slice(0, 60);
   grid.innerHTML = '';
   $('#radioEmpty').hidden = true;
   $('#radioCount').textContent = list.length ? stationCount(list.length) : '';
