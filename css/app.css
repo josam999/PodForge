@@ -782,3 +782,44 @@ input[type="search"]::-webkit-search-results-decoration{
   appearance:none;
   display:none;
 }
+
+/* When the browser refuses a play - no gesture, or a stream that will not start -
+   this is the one-tap way back. Same dark pill as the toast, but it takes taps:
+   its button calls play() straight from the click, which is the only place a
+   browser will allow a refused play to start again. */
+.resume{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(var(--tabbar-h) + var(--safe-b) + 16px);
+  z-index:71;display:flex;align-items:center;gap:10px;
+  max-width:calc(100vw - 32px);
+  background:var(--blue900);color:#fff;font-size:12.5px;font-weight:600;
+  padding:8px 8px 8px 16px;
+  border-radius:32px;box-shadow:0 10px 24px rgba(8,32,63,.3);
+}
+.resume[hidden]{display:none}
+.resume span{line-height:1.35;text-align:start}
+.resume button{
+  flex:none;font-size:12.5px;font-weight:800;color:var(--blue900);background:#fff;
+  border-radius:24px;padding:8px 16px;
+}
+.resume button:active{transform:scale(.96)}
+body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h, 150px) + 12px)}
+
+/* Two switches he asked for, in the drawer above the feature circles: تكرار
+   repeats the episode he is on, تلقائي starts the next one when it ends. Off is
+   the plain glass pill, on is the filled blue one, so the state is visible at a
+   glance without reading anything. */
+.fp-modes{display:flex;justify-content:center;align-items:center;gap:var(--sp-10);
+  padding:0 0 var(--sp-8);flex:0 0 auto}
+.mode{
+  display:inline-flex;align-items:center;gap:var(--sp-6);
+  font-family:inherit;font-size:12px;font-weight:700;
+  color:var(--blue700);background:rgba(255,255,255,.78);
+  border:1px solid rgba(255,255,255,.85);
+  border-radius:var(--sp-24);padding:var(--sp-6) var(--sp-12);
+  box-shadow:0 6px 16px rgba(12,40,90,.10);
+}
+.mode svg{width:15px;height:15px;flex:none}
+.mode.on{background:var(--circle-fill);color:#fff;border-color:transparent;
+  box-shadow:0 8px 18px rgba(20,87,192,.28)}
+.mode:active{transform:scale(.96)}
