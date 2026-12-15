@@ -987,3 +987,32 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   text-align:center;font-size:12px;font-weight:600;color:var(--ink3);
   padding:var(--sp-14) 0 var(--sp-4);
 }
+
+/* ---------------- saved stations ----------------
+   A star sits on the station card, on the hero and in the player; the saved
+   list lives at the top of the radio screen with an x on each row. */
+.scard{position:relative}
+.sbtn{position:absolute;inset-block-start:6px;inset-inline-start:6px;width:30px;height:30px;
+  display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.95);
+  color:var(--blue700);border:1px solid rgba(221,230,244,.9);box-shadow:var(--shadow-sm);
+  z-index:3;cursor:pointer}
+.sbtn svg{width:16px;height:16px}
+.sbtn.on{background:var(--blue600);color:#fff;border-color:transparent}
+.sbtn.on svg{fill:currentColor}
+.rhero{position:relative}
+.hact{display:flex;align-items:center;gap:8px;position:relative}
+.hact .sbtn{position:static;box-shadow:none}
+.favlist{display:flex;flex-direction:column;gap:8px}
+.favrow{display:flex;align-items:center;gap:8px;background:var(--card);
+  border:1px solid rgba(221,230,244,.9);border-radius:var(--r);padding:8px;box-shadow:var(--shadow-sm)}
+.favplay{flex:1 1 auto;display:flex;align-items:center;gap:10px;background:none;border:0;
+  padding:0;text-align:start;cursor:pointer;min-width:0}
+.flogo{width:44px;height:44px;flex:0 0 44px;border-radius:12px;overflow:hidden;
+  display:grid;place-items:center;background:var(--blue50);color:var(--blue400);position:relative}
+.flogo img{width:100%;height:100%;object-fit:cover}
+.fbody{display:flex;flex-direction:column;min-width:0;gap:2px}
+.fname{font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ftags{font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.favrm{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--line);border-radius:50%;
+  background:var(--blue50);color:var(--ink3);display:grid;place-items:center;cursor:pointer}
+.favrm svg{width:14px;height:14px}
