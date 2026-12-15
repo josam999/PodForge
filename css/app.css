@@ -209,8 +209,15 @@ main{padding:var(--sp-6) var(--sp-16) 0;min-width:0}
 #seek{
   -webkit-appearance:none;appearance:none;flex:1;height:16px;background:none;margin:0;
 }
-#seek::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:var(--blue100)}
-#seek::-moz-range-track{height:4px;border-radius:99px;background:var(--blue100)}
+/* The played part of the bar: blue from the right edge, the same blue as the
+   knob, the empty remainder stays --blue100. --fill is set per input from the
+   position, and already accounts for the knob's own width so its centre lands
+   exactly on the end of the fill. */
+#seek{--fill:0%}
+#seek::-webkit-slider-runnable-track{height:4px;border-radius:99px;
+  background:linear-gradient(to left, var(--blue600) 0 var(--fill), var(--blue100) var(--fill) 100%)}
+#seek::-moz-range-track{height:4px;border-radius:99px;
+  background:linear-gradient(to left, var(--blue600) 0 var(--fill), var(--blue100) var(--fill) 100%)}
 #seek::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--blue600);
   margin-top:-4.var(--sp-h5);box-shadow:0 2px 6px rgba(20,87,192,.4)}
 #seek::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--blue600)}
@@ -332,10 +339,13 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .disc-hole{position:absolute;inset:47%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 4px rgba(255,255,255,.15)}
 .fp-seek{padding:var(--sp-4) var(--sp-2) 0}
 .fp-seek input{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:none}
-.fp-seek input::-webkit-slider-runnable-track{height:5px;border-radius:99px;background:var(--blue100)}
+.fp-seek input{--fill:0%}
+.fp-seek input::-webkit-slider-runnable-track{height:5px;border-radius:99px;
+  background:linear-gradient(to left, var(--blue600) 0 var(--fill), var(--blue100) var(--fill) 100%)}
 .fp-seek input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
   background:var(--blue600);margin-top:-5.var(--sp-h5);box-shadow:0 2px 6px rgba(20,87,192,.35)}
-.fp-seek input::-moz-range-track{height:5px;border-radius:99px;background:var(--blue100)}
+.fp-seek input::-moz-range-track{height:5px;border-radius:99px;
+  background:linear-gradient(to left, var(--blue600) 0 var(--fill), var(--blue100) var(--fill) 100%)}
 .fp-seek input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--blue600)}
 .fp-times{display:flex;justify-content:space-between;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums;margin-top:calc(-1 * var(--sp-2))}
 .fp-bottom{display:flex;align-items:center;gap:var(--sp-10);padding:var(--sp-10) 0 var(--sp-2)}
