@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:54:00Z';
+window.__podforgeBuild = '2026-12-15T16:36:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2250,7 +2250,24 @@ async function latestLoad(force = false) {
   if (!force && cache && Array.isArray(cache.items) && cache.items.length && Date.now() - (cache.at || 0) < LATEST_TTL) {
     return cache.items;
   }
-  const { shows } = latestShows();
+  const { shows, from } = latestShows();
+  /* The server keeps a pool of feeds that published this week and reads a
+     different slice of it every ten minutes, so this strip is the newest
+     episodes anywhere. Without it the strip was the newest of whichever six
+     shows happened to sit first in the catalogue, which is how a dead 2023
+     feed ended up next to a show from this morning. */
+  if (from !== 'subs') {
+    try {
+      const data = await api('/api/latest', { limit: LATEST_CARDS });
+      const fresh = (data.items || []).filter((x) => x && x.ep && safeHttp(x.ep.audio));
+      if (fresh.length) {
+        writeJson(K.latest, { at: Date.now(), items: fresh });
+        return fresh;
+      }
+    } catch {
+      /* fall back to the catalogue below */
+    }
+  }
   if (!shows.length) return [];
   const picked = await Promise.all(
     shows.map(async (s) => {
