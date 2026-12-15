@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-15T07:47:40Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-15T07:47:40Z">
+<meta name="podforge-build" content="2026-12-15T09:41:10Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-15T09:41:10Z">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
     <div class="sect" id="resultsWrap" hidden>
       <h2 class="sect-title" id="resultsTitle">النتايج</h2>
       <div class="grid" id="resultsGrid"></div>
-      <p class="empty" id="resultsEmpty" hidden>مفيش نتايج بالاسم ده. جرّب كلمة تانية.</p>
+      <p class="empty" id="resultsEmpty" role="status" aria-live="polite" hidden>مفيش نتايج بالاسم ده. جرّب كلمة تانية.</p>
     </div>
 
     <div class="sect" id="resultsMoreWrap" hidden>
@@ -313,6 +313,16 @@
     </button>
   </div>
 
+    <div class="fp-modes" role="group" aria-label="تشغيل">
+      <button type="button" class="mode" id="fpRepeat" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V7a3 3 0 0 1 3-3h10"/><path d="M20 15v2a3 3 0 0 1-3 3H7"/><path d="M16 2l2 2-2 2"/><path d="M8 22l-2-2 2-2"/></svg>
+        <span>تكرار</span>
+      </button>
+      <button type="button" class="mode" id="fpAuto" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10l-3-3"/><path d="M20 18H10l3 3"/><path d="M14 6l6 6-6 6" opacity=".55"/></svg>
+        <span>تلقائي</span>
+      </button>
+    </div>
     <div class="fp-actions">
       <div class="fp-act-wrap">
         <button class="circ fp-act" id="fpTimer" aria-label="تايمر نوم">
@@ -363,10 +373,14 @@
   <div id="sheetBody"></div>
 </div>
 
-<div class="toast" id="toast" hidden></div>
+<div class="resume" id="resumeBar" role="status" aria-live="polite" hidden>
+  <span id="resumeMsg"></span>
+  <button type="button" id="resumeBtn">تشغيل</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-15T07:47:40Z"></script>
+<script src="js/app.js?v=2026-12-15T09:41:10Z"></script>
 </body>
 </html>
