@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T07:47:40Z';
+window.__podforgeBuild = '2026-12-15T09:41:10Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -39,6 +39,8 @@ const K = {
   progress: 'podforge.progress',
   speed: 'podforge.speed',
   last: 'podforge.last',
+  repeat: 'podforge.repeat',
+  auto: 'podforge.auto',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -184,6 +186,8 @@ const state = {
   current: null,
   sleepUntil: 0,
   sleepEndOfEp: false,
+  repeat: readJson(K.repeat, false) === true,
+  autoplay: readJson(K.auto, false) === true,
   loading: false,
   lastFiller: [],
 };
@@ -201,6 +205,46 @@ function toast(msg) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/* ---------------- the one-tap way back into playback ----------------
+   A browser only lets a refused play start again from a real tap, so this bar
+   is a button, not a message. It replaces every raw "autoplay blocked" string:
+   the person never reads the browser's words, he taps تشغيل. */
+function showResume(msg) {
+  const bar = $('#resumeBar');
+  if (!bar) return;
+  $('#resumeMsg').textContent = msg || 'المتصفح محتاج دوسة منك عشان يكمّل التشغيل';
+  bar.hidden = false;
+}
+function hideResume() {
+  const bar = $('#resumeBar');
+  if (bar) bar.hidden = true;
+}
+
+/* One place for every play() in the app. It runs the call in the caller's own
+   task, so a play started inside a tap is still inside that tap, and it turns a
+   refusal into the bar instead of an error the person cannot act on. */
+function safePlay(onRefused) {
+  let p;
+  try {
+    p = audio.play();
+  } catch (err) {
+    showResume();
+    if (onRefused) onRefused(err);
+    return;
+  }
+  if (!p || typeof p.then !== 'function') return;
+  p.then(() => { hideResume(); }).catch((err) => {
+    const refused = !err || err.name === 'NotAllowedError' || err.name === 'AbortError'
+      || /gesture|autoplay|allow/i.test(String(err && err.message));
+    state.wantPlaying = false;
+    if (typeof updatePlayer === 'function') updatePlayer();
+    if (typeof syncFullPlayer === 'function') { try { syncFullPlayer(); } catch {} }
+    if (refused) showResume();
+    else showResume('الصوت مش راضي يشتغل — دوس تشغيل أو جرّب حلقة تانية');
+    if (onRefused) onRefused(err);
+  });
 }
 
 /* ---------------------------------------------------------------- *
@@ -1032,8 +1076,10 @@ function mediaSessionFor(meta) {
       album: 'PodForge',
       artwork: safeHttp(meta.art) ? [{ src: safeHttp(meta.art), sizes: '512x512', type: 'image/jpeg' }] : [],
     });
-    navigator.mediaSession.setActionHandler('play', () => audio.play());
+    navigator.mediaSession.setActionHandler('play', () => safePlay());
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
+    navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
     navigator.mediaSession.setActionHandler('seekbackward', () => skip(-SKIP_SEC));
     navigator.mediaSession.setActionHandler('seekforward', () => skip(SKIP_SEC));
     navigator.mediaSession.setActionHandler('seekto', (d) => {
@@ -1078,11 +1124,8 @@ async function playEpisode(ep, podcast) {
     episode: ep,
     podcast: podcast || null,
   });
-  try {
-    await audio.play();
-  } catch {
-    toast('دوس تشغيل تاني، المتصفح منع التشغيل التلقائي');
-  }
+  state.wantPlaying = true;
+  safePlay();
   updatePlayer();
 }
 
@@ -1099,12 +1142,30 @@ function playStation(st) {
   setPlayerMeta(state.current);
   mediaSessionFor(state.current);
   writeJson(K.last, { kind: 'station', id: st.id, title: st.title, sub: state.current.sub, art: st.art, station: st });
-  audio.play().catch(() => toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية'));
+  state.wantPlaying = true;
+  safePlay(() => toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية'));
   updatePlayer();
 }
 
 function playingNow() {
   return typeof state.wantPlaying === 'boolean' ? state.wantPlaying : (!audio.paused && !audio.ended);
+}
+
+/* تكرار and تلقائي: two switches, remembered across reloads, off by default so
+   nothing about the old behaviour changes until he turns them on. */
+function syncModes() {
+  const r = $('#fpRepeat');
+  const a = $('#fpAuto');
+  if (r) {
+    r.classList.toggle('on', !!state.repeat);
+    r.setAttribute('aria-pressed', state.repeat ? 'true' : 'false');
+    r.title = state.repeat ? 'تكرار: شغال' : 'تكرار: مقفول';
+  }
+  if (a) {
+    a.classList.toggle('on', !!state.autoplay);
+    a.setAttribute('aria-pressed', state.autoplay ? 'true' : 'false');
+    a.title = state.autoplay ? 'تلقائي: شغال' : 'تلقائي: مقفول';
+  }
 }
 
 /* The small player's five circles carry icons; their names live in the labels
@@ -1142,6 +1203,7 @@ function updatePlayer() {
   $('#pPlayIcon').outerHTML = (playing ? pauseIcon() : playIcon()).replace('<svg', '<svg id="pPlayIcon"');
   $('#pPlay').setAttribute('aria-label', playing ? 'إيقاف مؤقت' : 'تشغيل');
   syncSmallLabels();
+  syncModes();
   const live = state.current && state.current.live;
   $('#seek').disabled = !!live;
   $('#tDur').textContent = live ? 'بث مباشر' : fmtTime(audio.duration);
@@ -1163,12 +1225,7 @@ function togglePlay() {
     state.wantPlaying = true;
     updatePlayer();
     syncFullPlayer();
-    audio.play().catch(() => {
-      state.wantPlaying = false;
-      updatePlayer();
-      syncFullPlayer();
-      toast('مش قادر أشغّل الحلقة دي');
-    });
+    safePlay();
   } else {
     state.wantPlaying = false;
     audio.pause();
@@ -1218,10 +1275,58 @@ audio.addEventListener('pause', () => {
 audio.addEventListener('ended', () => {
   if (state.current) delete state.progress[state.current.id];
   writeJson(K.progress, state.progress);
-  if (state.sleepEndOfEp) stopSleep();
-  playNext();
+  /* The sleep timer set to "end of episode" means stop here. It used to clear
+     the flag and then advance to the next episode anyway, which is the opposite
+     of what the timer was asked to do. */
+  if (state.sleepEndOfEp) {
+    stopSleep();
+    state.wantPlaying = false;
+    try { audio.pause(); } catch {}
+    updatePlayer();
+    toast('التايمر خلص، وقفت التشغيل');
+    return;
+  }
+  /* تكرار: the same episode starts again, on the same element, so it keeps
+     working with the screen off. */
+  if (state.repeat) {
+    try { audio.currentTime = 0; } catch {}
+    state.wantPlaying = true;
+    safePlay();
+    updatePlayer();
+    return;
+  }
+  /* تلقائي: the next item in the list starts on its own. Off (the default) it
+     stops here, which is what the app did before. */
+  if (state.autoplay) {
+    playNext();
+    updatePlayer();
+    return;
+  }
+  state.wantPlaying = false;
   updatePlayer();
 });
+
+/* Set the next episode up without starting it: same metadata, same progress
+   handling, nothing that needs a gesture. */
+function queueNext() {
+  if (!state.current || state.current.kind !== 'episode') return;
+  const list = state.episodes || [];
+  const i = list.findIndex((e) => e.id === state.current.id);
+  if (!(i >= 0 && i + 1 < list.length)) return;
+  const ep = list[i + 1];
+  const src = safeHttp(ep.audio);
+  if (!src) return;
+  state.pendingEp = { ep, podcast: state.show };
+  state.current = {
+    ...state.current,
+    id: ep.id,
+    title: ep.title,
+    episode: ep,
+    art: (state.show && state.show.art) || state.current.art,
+  };
+  audio.src = src;
+  setPlayerMeta(state.current);
+}
 audio.addEventListener('error', () => {
   if (!state.current) return;
   toast('الملف ده مش بيفتح. جرّب حلقة تانية أو المحطة.');
@@ -1908,7 +2013,7 @@ const endDisc = (ev) => {
   fpDiscWrap.classList.remove('held');
   if (g.held) {
     fxSpinUp();
-    if (g.pausedByHold) { audio.play().catch(() => {}); syncDisc(true); paintPlayState(true); }
+    if (g.pausedByHold) { safePlay(); syncDisc(true); paintPlayState(true); }
     return;
   }
   if (g.axis === 'x' && g.dur) {
@@ -2448,3 +2553,24 @@ go = function patchedGo(view, opts) {
 /* cache proof pass 1797201103 */
 
 /* proof pass 1797201228 */
+
+$('#fpRepeat').addEventListener('click', () => {
+  state.repeat = !state.repeat;
+  writeJson(K.repeat, state.repeat);
+  syncModes();
+  toast(state.repeat ? 'التكرار شغال: هيكرر الحلقة دي' : 'التكرار مقفول');
+});
+$('#fpAuto').addEventListener('click', () => {
+  state.autoplay = !state.autoplay;
+  writeJson(K.auto, state.autoplay);
+  syncModes();
+  toast(state.autoplay ? 'التلقائي شغال: هيكمّل اللي بعده' : 'التلقائي مقفول: هيقف بعد الحلقة');
+});
+$('#resumeBtn').addEventListener('click', () => {
+  hideResume();
+  if (!state.current) return;
+  state.wantPlaying = true;
+  safePlay(() => showResume('مش قادر أشغّل الحلقة دي. جرّب حلقة تانية.'));
+  updatePlayer();
+  syncFullPlayer();
+});
