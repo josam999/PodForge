@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T07:42:48Z';
+window.__podforgeBuild = '2026-12-15T07:45:25Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -703,16 +703,17 @@ function saveEpisodes(q, eps) {
 /* Tell the worker what the person actually saw: its own answer plus the
    catalog rows merged in. The count is the honest one, and the titles are what
    he needs to see when a query comes back empty. No identifier of any kind. */
-function reportSearch(q, shown) {
+function reportSearch(q, shown, nothingFound) {
   try {
     const body = JSON.stringify({
       q,
       n: shown.length,
       r: shown.slice(0, 6).map((p) => String(p.title || '')).filter(Boolean),
-      /* degraded means the search came back with nothing and the edge could
-         not reach Apple. A query that still answered from the phone's own call
-         is not degraded, whatever the worker said. */
-      d: (state.searchDegraded && !shown.length) ? 'apple' : '',
+      /* degraded means the whole search came back with nothing and the edge
+         could not reach Apple. A query the person still answered - show cards,
+         a person card or episode rows - is not degraded, whatever the worker
+         said about its own call. */
+      d: (state.searchDegraded && nothingFound) ? 'apple' : '',
     });
     fetch(WORKER + '/api/searchlog/report', {
       method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' },
@@ -723,13 +724,15 @@ function reportSearch(q, shown) {
 function finishSearch(q, shown, local, seq, mode = 'settled') {
   if (seq != null && seq !== searchSeq) return;
   const settled = mode === 'settled' || mode === 'failed';
-  /* one log row per query: the local pass and the merge are the same search */
-  if (settled) reportSearch(q, shown);
   const grid = $('#resultsGrid');
   const total = shown.length;
   const asRows = total > 0 && total <= 2;
   $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
   const personShown = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
+  const episodesShown = (() => { const w = document.getElementById('epHitsWrap'); return !!w && !w.hidden; })();
+  /* one log row per query, and it is only "degraded" when the person got
+     nothing at all: no shows, no person card, no episode rows. */
+  if (settled) reportSearch(q, shown, total === 0 && !personShown && !episodesShown);
   const emptyLine = $('#resultsEmpty');
   emptyLine.hidden = !(settled && total === 0 && !personShown);
   emptyLine.textContent = mode === 'failed'
