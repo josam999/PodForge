@@ -36,7 +36,7 @@ public class OverlayService extends Service {
 
     private WindowManager wm;
     private View bubble;
-    private Radial ring;
+    private Ring ring;
     private boolean ringShown = false;
     private boolean radioMode = false;
     private boolean playing = false;
@@ -168,7 +168,7 @@ public class OverlayService extends Service {
         float d = getResources().getDisplayMetrics().density;
         if (!ringShown) {
             if (ring == null) {
-                ring = new Radial(this);
+                ring = new Ring(this);
                 ring.sync(radioMode, playing);
             }
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
