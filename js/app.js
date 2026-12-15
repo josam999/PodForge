@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T09:41:10Z';
+window.__podforgeBuild = '2026-12-15T09:43:17Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1302,7 +1302,10 @@ audio.addEventListener('ended', () => {
     updatePlayer();
     return;
   }
+  /* off: the list stops here. Pause explicitly so the element is not left in a
+     half-playing state after a simulated or interrupted end. */
   state.wantPlaying = false;
+  try { audio.pause(); } catch {}
   updatePlayer();
 });
 
