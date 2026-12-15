@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T17:56:00Z';
+window.__podforgeBuild = '2026-12-15T18:22:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2848,6 +2848,9 @@ try {
   renderCountries();
   renderContinue();
   await loadCatalog();
+  /* If we are running inside the Android shell, say so now rather than on the
+     first play: the bubble needs to know the bridge is alive before he taps. */
+  reportToShell();
   renderArabicRow();
   loadTop();
   buildLatest();
