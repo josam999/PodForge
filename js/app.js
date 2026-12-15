@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T13:19:00Z';
+window.__podforgeBuild = '2026-12-15T13:21:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1153,8 +1153,11 @@ function guardLogo(im, st, cls) {
 
 function stationTile(st, cls = 'tlogo') {
   const name = String(st.title || '');
-  const art = safeHttp(st.art);
-  const usable = art && art.startsWith('https:');
+  const raw = String(st.art || '').trim();
+  const art = raw ? safeHttp(raw) : '';
+  /* safeHttp('') answers with the page itself, so an empty favicon has to be
+     rejected before it becomes an <img> that renders as a broken icon. */
+  const usable = !!art && art.startsWith('https:') && art !== location.href;
   const h = Array.from(name).reduce((a, c) => a + (c.codePointAt(0) || 0), 0) % STATION_HUES.length;
   const [r, g, b] = STATION_HUES[h];
   const bg = `background:linear-gradient(155deg,rgb(${r},${g},${b}) 0%,rgb(${Math.max(r - 26, 0)},${Math.max(g - 22, 0)},${Math.max(b - 14, 0)}) 100%)`;
