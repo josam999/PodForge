@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T14:52:00Z';
+window.__podforgeBuild = '2026-12-15T14:54:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -288,13 +288,18 @@ function podcastCard(p) {
   btn.className = 'card';
   btn.type = 'button';
   if (p.id) btn.dataset.id = String(p.id);
+  /* the disc sits under every cover, so a card is never an empty box while its
+     artwork is still on the way or if it never arrives */
   btn.innerHTML = `
-    <div class="art">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : artFallback()}</div>
+    <div class="art">${artFallback()}${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</div>
     <div class="ct">${esc(p.title)}</div>
     <div class="ca">${esc(p.author || genreAr(p.genre) || '')}</div>`;
   btn.addEventListener('click', () => openShow(p));
   const im = btn.querySelector('img');
-  if (im) im.addEventListener('error', () => { im.remove(); });
+  if (im) {
+    im.addEventListener('error', () => im.remove());
+    if (im.complete && im.naturalWidth === 0) im.remove();
+  }
   return btn;
 }
 
