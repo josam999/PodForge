@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T17:04:00Z';
+window.__podforgeBuild = '2026-12-15T17:18:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -410,12 +410,13 @@ function skeletons(target, n = 6) {
  * spinning forever.
  * ---------------------------------------------------------------- */
 const FEED_BATCH = 12;
-const feed = { pool: [], used: new Set(), busy: false, done: false, cooldown: 0, filled: false };
+const feed = { pool: [], used: new Set(), busy: false, done: false, cooldown: 0, filled: false,
+  remote: { offset: 0, seed: 1, done: false, loading: false, total: 0 } };
 
 /* The pool starts from the catalog that is already on the phone, so the first
    batch is instant; the chart's longer list drops in behind it for later
    batches without ever holding the spinner open. */
-const FEED_MAX = 240;
+const FEED_MAX = 3000;
 /* A show is the same show whatever section it turned up in, so the guard is
    everything already on the page - both grids - matched by id, by title and by
    feed. Artwork alone is not an identity (dozens of reader feeds share one
@@ -448,7 +449,11 @@ async function feedFillPool() {
     return true;
   };
   const arabic = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc));
-  feed.pool = [...arabic, ...state.catalog].filter(take).slice(0, FEED_MAX);
+  /* The phone's own catalogue only paints the first few batches instantly.
+     Everything after that comes from the server's catalogue, which is the same
+     one the search reads, so browsing and search never disagree. */
+  feed.pool = [...arabic, ...state.catalog].filter(take).slice(0, 36);
+  feed.remote = { offset: 0, seed: 1 + Math.floor(Math.random() * 1e6), done: false, loading: false, total: 0 };
   api('/api/top', { cc: 'eg', limit: 100 })
     .then((data) => {
       const extra = (data.items || []).map((p) => ({ ...p, cc: 'eg' })).filter(take);
@@ -480,6 +485,32 @@ function feedFinish() {
   });
 }
 
+/* One page of the server catalogue, appended to the pool. Called only when the
+   pool is running dry, so the grid keeps going past what the phone holds. */
+async function feedRemotePage() {
+  if (feed.remote.loading || feed.remote.done) return;
+  feed.remote.loading = true;
+  try {
+    const data = await api('/api/browse', { offset: feed.remote.offset, limit: 36, seed: feed.remote.seed });
+    const items = (data.items || []).filter((p) => p && p.title && p.feed);
+    feed.remote.offset += items.length;
+    feed.remote.total = Number(data.total) || feed.remote.total;
+    if (!items.length || (feed.remote.total && feed.remote.offset >= feed.remote.total)) feed.remote.done = true;
+    for (const p of items) {
+      const id = String(p.id || '');
+      const t = feedKey(p);
+      if ((id && feed.used.has(id)) || (t && feed.used.has(t))) continue;
+      if (id) feed.used.add(id);
+      if (t) feed.used.add(t);
+      feed.pool.push(p);
+    }
+  } catch {
+    feed.remote.done = true;
+  } finally {
+    feed.remote.loading = false;
+  }
+}
+
 async function feedMore(dir) {
   if (feed.busy || feed.done) return;
   if (Date.now() < feed.cooldown) return;
@@ -500,6 +531,7 @@ async function feedMore(dir) {
        a moment so pulling further reads as "loading", not as nothing happened */
     const [, ] = await Promise.all([feedFillPool(), new Promise((r) => setTimeout(r, 280))]);
     if (feed.done) return;
+    if (feed.pool.length < FEED_BATCH && !feed.remote.done) await feedRemotePage();
     const batch = feed.pool.splice(0, FEED_BATCH);
     if (!batch.length) {
       feedFinish();
@@ -525,7 +557,7 @@ async function feedMore(dir) {
       const grew = document.documentElement.scrollHeight - before;
       if (grew > 0) window.scrollTo({ top: y + grew, behavior: 'auto' });
     }
-    if (!feed.pool.length) feedFinish();
+    if (!feed.pool.length && feed.remote.done) feedFinish();
   } finally {
     feed.busy = false;
     feedSetBusy(dir, false);
