@@ -14,7 +14,7 @@
  *   GET /api/audio?u=..                      audio proxy (Range passthrough)
  */
 
-const VERSION = 'podforge-16';
+const VERSION = 'podforge-17';
 const UA = 'PodForge/1.0 (+https://josam999.github.io/PodForge/)';
 /* The analytics page, served from here because Pages will not serve a private
    repo. Same origin, so it reads /api/searchlog without CORS. */
