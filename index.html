@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-16T07:32:00Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-16T07:32:00Z">
+<meta name="podforge-build" content="2026-12-16T07:31:00Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-16T07:31:00Z">
 </head>
 <body>
 
@@ -161,6 +161,16 @@
     </div>
 
     <h2 class="sect-title">الإعدادات</h2>
+    <div class="pcard" id="circleCard" hidden>
+      <div class="prow-line">
+        <div>
+          <div class="plabel">الدائرة فوق التطبيقات</div>
+          <div class="pvalue" id="circleState">مقفولة</div>
+        </div>
+        <button class="pill" id="circleBtn">افتح الإذن</button>
+      </div>
+      <p class="hint" style="margin:10px 0 0;line-height:1.7">الدائرة بتقعد فوق أي تطبيق تاني، تشغّل وتوقف وتغيّر السرعة من غير ما ترجع لـPodForge. عشان تظهر فوق التطبيقات محتاجة إذن «العرض فوق التطبيقات»، والتطبيق مش بيطلبه لوحده أبداً: انت اللي تفتحه من هنا، ولو رجعت من غير ما توافق تفضل مقفولة ومش هنسألك تاني.</p>
+    </div>
     <div class="pcard">
       <div class="plabel">سرعة التشغيل الافتراضية</div>
       <div class="chips" id="profSpeeds"></div>
@@ -411,6 +421,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-16T07:32:00Z"></script>
+<script src="js/app.js?v=2026-12-16T07:31:00Z"></script>
 </body>
 </html>
