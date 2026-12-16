@@ -61,11 +61,11 @@ public class MainActivity extends AppCompatActivity {
                    WebView carries the bridge. The host is shared: every other
                    project published under the same account lives on the same
                    origin, and any page there would get the bridge and the same
-                   localStorage as this one. The path, not the host, is the line.
-                   The decision is made by SiteUrl on the raw string, because
-                   Android's Uri and Chromium's parser do not read a hostile URL
-                   the same way. */
-                if (u != null && SiteUrl.allowed(u.toString())) return false;
+                   localStorage as this one. The path, not the host, is the line. */
+                if (u != null && "https".equals(u.getScheme()) && "josam999.github.io".equals(u.getHost())) {
+                    String path = u.getPath();
+                    if (path != null && (path.equals("/PodForge") || path.startsWith("/PodForge/"))) return false;
+                }
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (Exception ignored) { }
