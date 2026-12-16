@@ -14,7 +14,7 @@
         android:roundIcon="@drawable/ic_launcher_mark"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@style/Theme.PodForge">
 
         <activity

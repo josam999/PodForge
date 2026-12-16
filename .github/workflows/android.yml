@@ -40,6 +40,11 @@ jobs:
             echo "have=no" >> "$GITHUB_OUTPUT"
           fi
 
+      # The site's own files go inside the APK, so the app opens and works with
+      # no network. This runs before gradle so the assets are already in place.
+      - name: Pack the site into the app
+        run: python3 android/pack_assets.py . android/app/src/main/assets/www
+
       - name: Build APK
         working-directory: android
         env:

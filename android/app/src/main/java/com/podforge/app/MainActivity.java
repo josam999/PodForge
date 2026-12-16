@@ -9,10 +9,18 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLDecoder;
+import java.util.HashMap;
+import java.util.Map;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -20,14 +28,20 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * The shell. It holds one WebView pointed at the live site, so the site stays
- * the source of truth and updates itself; only this wrapper needs reinstalling.
- * The floating bubble lives in OverlayService and talks to the page through
- * {@link #sendCommand(String)}.
+ * The shell. The site's own files travel inside the APK under assets/www and are
+ * served to the WebView from a private origin, so the app opens and works with
+ * no network at all; only the catalogue, search and stream URLs go out to the
+ * network. The floating bubble lives in OverlayService and talks to the page
+ * through {@link #sendCommand(String)}.
  */
 public class MainActivity extends AppCompatActivity {
 
-    private static final String HOME = "https://josam999.github.io/PodForge/";
+    /* The private origin the bundled files are served from. It is not a real
+       host: every request to it is answered from assets/www, and a request with
+       no file behind it fails instead of reaching the network. */
+    private static final String APP_ORIGIN = "https://app.forge.local";
+    private static final String HOME = APP_ORIGIN + "/index.html";
+    private static final String ASSET_ROOT = "www";
     private static final int REQ_OVERLAY = 71;
     private static final int REQ_NOTIF = 72;
 
@@ -46,7 +60,7 @@ public class MainActivity extends AppCompatActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         /* the shell only ever loads the site over https: no file:// and no
            content:// page has any business running with this bridge attached */
         s.setAllowFileAccess(false);
@@ -65,11 +79,19 @@ public class MainActivity extends AppCompatActivity {
                    The decision is made by SiteUrl on the raw string, because
                    Android's Uri and Chromium's parser do not read a hostile URL
                    the same way. */
+                if (u != null && isAppOrigin(u.toString())) return false;
                 if (u != null && SiteUrl.allowed(u.toString())) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (Exception ignored) { }
                 return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (u == null || !isAppOrigin(u.toString())) return null;
+                return asset(u.getPath());
             }
         });
         web.addJavascriptInterface(new Bridge(), "PodForgeApp");
@@ -85,6 +107,71 @@ public class MainActivity extends AppCompatActivity {
         }, 6000);
 
         askNotifications();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* The app's own files                                                 */
+    /* ------------------------------------------------------------------ */
+
+    private static boolean isAppOrigin(String raw) {
+        return raw != null && raw.startsWith(APP_ORIGIN + "/");
+    }
+
+    private WebResourceResponse asset(String rawPath) {
+        String path = rawPath == null ? "" : rawPath;
+        try {
+            path = URLDecoder.decode(path, "UTF-8");
+        } catch (Exception ignored) {
+        }
+        if (path.isEmpty() || path.equals("/")) path = "/index.html";
+        if (path.contains("..")) return notFound();
+        String rel = path.startsWith("/") ? path.substring(1) : path;
+        InputStream in = openAsset(rel);
+        if (in == null) in = openAsset(rel + "/index.html");
+        if (in == null) return notFound();
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-cache");
+        return new WebResourceResponse(mimeOf(rel), "utf-8", 200, "OK", headers, in);
+    }
+
+    private InputStream openAsset(String rel) {
+        try {
+            return getAssets().open(ASSET_ROOT + "/" + rel);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static WebResourceResponse notFound() {
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null,
+                new java.io.ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String mimeOf(String rel) {
+        String p = rel.toLowerCase();
+        if (p.endsWith(".html") || p.endsWith(".htm")) return "text/html";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json") || p.endsWith(".webmanifest") || p.endsWith(".map")) return "application/json";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+        if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".gif")) return "image/gif";
+        if (p.endsWith(".ico")) return "image/x-icon";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".woff")) return "font/woff";
+        if (p.endsWith(".ttf")) return "font/ttf";
+        if (p.endsWith(".otf")) return "font/otf";
+        if (p.endsWith(".mp3")) return "audio/mpeg";
+        if (p.endsWith(".m4a")) return "audio/mp4";
+        if (p.endsWith(".ogg")) return "audio/ogg";
+        if (p.endsWith(".wav")) return "audio/wav";
+        if (p.endsWith(".mp4")) return "video/mp4";
+        if (p.endsWith(".webm")) return "video/webm";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".pdf")) return "application/pdf";
+        return "application/octet-stream";
     }
 
     /** Runs a bridge call inside the page. Safe from any thread. */
