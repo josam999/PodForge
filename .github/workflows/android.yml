@@ -25,11 +25,32 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
+      # A release key lives in the repository secrets. When it is there the APK
+      # is signed with it and built as release; when it is not, this falls back
+      # to the debug key so a fork still builds.
+      - name: Signing key
+        id: key
+        env:
+          KS: ${{ secrets.PODFORGE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/podforge.jks"
+            echo "have=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
         working-directory: android
+        env:
+          PODFORGE_KEYSTORE: ${{ runner.temp }}/podforge.jks
+          PODFORGE_KEYSTORE_PASSWORD: ${{ secrets.PODFORGE_KEYSTORE_PASSWORD }}
+          PODFORGE_KEY_ALIAS: ${{ secrets.PODFORGE_KEY_ALIAS }}
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          if [ "${{ steps.key.outputs.have }}" = "yes" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
+          echo "building $TASK"
+          gradle "$TASK" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
 
       # When the build breaks, the reason belongs on the run page where it can
       # be read, not buried in a log nobody can open without signing in.
@@ -50,8 +71,10 @@ jobs:
       - name: Show what came out
         working-directory: android
         run: |
-          ls -l app/build/outputs/apk/debug/
-          cp app/build/outputs/apk/debug/app-debug.apk ../podforge.apk
+          APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/debug/*.apk | head -1); fi
+          echo "picked $APK"
+          cp "$APK" ../podforge.apk
           ls -l ../podforge.apk
 
       - uses: actions/upload-artifact@v4
