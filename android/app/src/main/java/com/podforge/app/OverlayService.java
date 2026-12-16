@@ -6,7 +6,9 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -113,6 +115,21 @@ public class OverlayService extends Service {
     private float density;
 
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    /* While the screen is off there is nothing to animate, so the tick is not
+       merely skipped, it is removed: no callback runs at all until the screen
+       comes back. The angle comes from elapsed real time, so the disc is in the
+       right place the moment the tick restarts. */
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = i == null ? null : i.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                handler.removeCallbacks(tick);
+            } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
+                startTick();
+            }
+        }
+    };
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dot != null) {
@@ -137,7 +154,20 @@ public class OverlayService extends Service {
         density = getResources().getDisplayMetrics().density;
         bubbleSize = Math.round(BUBBLE_DP * density);
         touchSize = Math.round(TOUCH_DP * density);
+        IntentFilter screen = new IntentFilter();
+        screen.addAction(Intent.ACTION_SCREEN_ON);
+        screen.addAction(Intent.ACTION_SCREEN_OFF);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screenReceiver, screen);
+        } catch (Exception ignored) { }
+
         if (prefs().getBoolean(PREF_BUBBLE, true)) addBubble();
+    }
+
+    private void startTick() {
+        handler.removeCallbacks(tick);
+        if (dot != null) handler.postDelayed(tick, 1000L);
     }
 
     private SharedPreferences prefs() {
@@ -230,8 +260,7 @@ public class OverlayService extends Service {
         dot.setClickable(true);
         dot.setFilterTouchesWhenObscured(FILTER_OBSCURED);
         dot.setPlaying(playing);
-        handler.removeCallbacks(tick);
-        handler.postDelayed(tick, 1000L);
+        startTick();
         dot.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downX, downY;
@@ -677,6 +706,7 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         handler.removeCallbacks(retry);
         teardown();
         live = null;
