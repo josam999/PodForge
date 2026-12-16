@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T07:45:00Z';
+window.__podforgeBuild = '2026-12-16T08:00:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -653,8 +653,73 @@ function addByLink() {
   openShow({ id: '', title: 'بودكاست جديد', author: '', art: '', feed, genre: '', cc: 'us' });
 }
 
+/* ---------------------------------------------------------------- *
+ * The whole catalogue, under the trending row
+ * Paged on scroll from the same server catalogue search reads, so the two
+ * never disagree. The order is the browse order with a fixed seed: Arabic
+ * first, then everything else, stable for the whole session so pages never
+ * repeat or skip a show. It loads after the trending row is on screen, never
+ * before, and never blocks it.
+ * ---------------------------------------------------------------- */
+const allList = { offset: 0, seed: 1 + Math.floor(Math.random() * 1e6), loading: false, done: false, seen: new Set(), started: false };
+
+async function loadAllPage() {
+  if (allList.loading || allList.done) return;
+  allList.loading = true;
+  const more = document.getElementById('allMore');
+  if (more) more.hidden = false;
+  try {
+    const data = await api('/api/browse', { offset: allList.offset, limit: 24, seed: allList.seed });
+    const items = (data.items || []).filter((p) => p && p.title && p.feed);
+    allList.offset += items.length;
+    const topIds = new Set([...document.querySelectorAll('#topGrid .card')].map((c) => String(c.dataset.id || '')));
+    const grid = document.getElementById('allGrid');
+    const fresh = [];
+    for (const p of items) {
+      const id = String(p.id || '');
+      if (!id || allList.seen.has(id) || topIds.has(id)) continue;
+      allList.seen.add(id);
+      fresh.push(p);
+    }
+    if (fresh.length && grid) {
+      const frag = document.createElement('div');
+      renderPodcastGrid(fresh, frag);
+      while (frag.firstChild) grid.appendChild(frag.firstChild);
+      const wrap = document.getElementById('allWrap');
+      if (wrap) wrap.hidden = false;
+    }
+    const total = Number(data.total) || 0;
+    if (!items.length || (total && allList.offset >= total)) {
+      allList.done = true;
+      if (more) more.hidden = true;
+    }
+  } catch (e) {
+    allList.done = true;
+    if (more) more.hidden = true;
+  } finally {
+    allList.loading = false;
+  }
+}
+
+function startAllList() {
+  if (allList.started) return;
+  allList.started = true;
+  /* after the first screen is painted, never in competition with it */
+  const kick = () => loadAllPage();
+  if ('requestIdleCallback' in window) requestIdleCallback(kick, { timeout: 2500 });
+  else setTimeout(kick, 600);
+  const sentinel = document.getElementById('allMore');
+  if (sentinel && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadAllPage();
+    }, { rootMargin: '600px 0px' });
+    io.observe(sentinel);
+  }
+}
+
 async function loadTop(force = false) {
   const grid = $('#topGrid');
+  startAllList();
   if (!grid.children.length || force) skeletons(grid, 6);
   try {
     const data = await api('/api/top', { cc: 'eg', limit: 24 });
@@ -3667,6 +3732,7 @@ function authSheet(step, ctx = {}) {
           : e.code === 'password' ? 'كلمة السر غلط.'
           : e.code === 'nouser' ? 'مفيش حساب بالإيميل ده.'
           : e.code === 'mail' ? 'إرسال الإيميلات مش متظبط على السيرفر دلوقتي.'
+          : e.code === 'kv' ? 'السيرفر مش قادر يفتح جلسة دلوقتي. جرّب تاني بعد شوية.'
           : 'حصلت مشكلة. جرّب تاني.';
         err.hidden = false;
         btn.disabled = false;
