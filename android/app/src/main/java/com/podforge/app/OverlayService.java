@@ -803,7 +803,11 @@ public class OverlayService extends Service {
                         bw / 2f, bw / 2f, bar);
             }
 
-            if (playing) postInvalidateOnAnimation();
+            /* the bars breathe on a 1.9s sine: twenty frames a second carries it
+               with no visible step and is a third of the work of a 60fps loop
+               that this always-on overlay would otherwise run the whole time
+               something is playing */
+            if (playing) postInvalidateDelayed(50L);
         }
     }
 
