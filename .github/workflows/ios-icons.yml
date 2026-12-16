@@ -1,8 +1,9 @@
 name: iOS home-screen icons
 
-# iOS asks for a few exact sizes for the home screen, Spotlight and Settings.
-# They are generated here from the one 512 icon rather than kept as four more
-# files to hand-edit, and they are only committed when they actually change.
+# iOS asks for a few exact sizes for the home screen, Spotlight and Settings,
+# and for a launch image so the home-screen app does not flash white before the
+# page paints. They are generated here from the one 512 icon rather than kept as
+# a pile of files to hand-edit, and only committed when they actually change.
 on:
   workflow_dispatch:
   push:
@@ -34,11 +35,40 @@ jobs:
           PY
           ls -l icons/apple-touch-icon-*.png
 
+      - name: Render the launch images iOS uses
+        run: |
+          set -e
+          python3 - <<'PY'
+          from PIL import Image
+          # (logical width, logical height, scale) for the iPhones that ask for a
+          # launch image. The pixel size is what goes in the file name, and the
+          # media query in index.html has to match it exactly or iOS ignores it.
+          devices = [
+              (320, 568, 2), (375, 667, 2), (414, 736, 3),
+              (375, 812, 3), (414, 896, 2), (414, 896, 3),
+              (390, 844, 3), (393, 852, 3), (402, 874, 3),
+              (428, 926, 3), (430, 932, 3), (440, 956, 3),
+          ]
+          bg = (244, 247, 252, 255)   # --bg, the same off-white the page uses
+          src = Image.open('icons/icon-512.png').convert('RGBA')
+          for lw, lh, scale in devices:
+              w, h = lw * scale, lh * scale
+              canvas = Image.new('RGBA', (w, h), bg)
+              side = int(round(w * 0.34))
+              icon = src.resize((side, side), Image.LANCZOS)
+              canvas.paste(icon, ((w - side) // 2, (h - side) // 2), icon)
+              out = f'icons/startup-{w}x{h}.png'
+              canvas.convert('RGB').save(out, optimize=True)
+              im = Image.open(out)
+              print(out, im.size, im.mode)
+          PY
+          ls -l icons/startup-*.png
+
       - name: Commit them if they changed
         run: |
           git config user.name "podforge-bot"
           git config user.email "podforge-bot@users.noreply.github.com"
-          git add icons/apple-touch-icon-*.png
+          git add icons/apple-touch-icon-*.png icons/startup-*.png
           if git diff --cached --quiet; then
             echo "icons already up to date"
             exit 0
