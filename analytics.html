@@ -163,6 +163,16 @@ function keyFromUrl() {
   try { return (localStorage.getItem(KEY_STORE) || '').trim(); } catch (e) { return ''; }
 }
 function saveKey(k) { try { localStorage.setItem(KEY_STORE, k); } catch (e) {} }
+/* A key that arrived in the address bar is moved into storage and taken back out
+   of the URL, so it does not sit in the browser's history or travel in a
+   Referer the next time anything is loaded from this page. */
+function scrubUrl() {
+  try {
+    if (location.hash || new URLSearchParams(location.search).get('k')) {
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (e) { /* no history, no harm */ }
+}
 function forgetKey() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
