@@ -9,11 +9,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="PodForge">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-16T13:58:00Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-16T13:58:00Z">
+<meta name="podforge-build" content="2026-12-16T15:30:00Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-16T15:30:00Z">
 </head>
 <body>
 
@@ -27,7 +29,10 @@
     </span>
     <span class="brand-name">PodForge</span>
   </div>
-  <button class="install" id="installBtn" hidden>تثبيت التطبيق</button>
+  <div class="topacts">
+    <a class="install" id="apkBtn" href="podforge.apk" download>تحميل التطبيق</a>
+    <button class="install" id="installBtn" hidden>تثبيت التطبيق</button>
+  </div>
 </header>
 
 <div class="searchwrap">
@@ -430,6 +435,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<script src="js/app.js?v=2026-12-16T13:58:00Z"></script>
+<script src="js/app.js?v=2026-12-16T15:30:00Z"></script>
 </body>
 </html>
