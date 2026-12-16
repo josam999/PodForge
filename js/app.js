@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T16:05:00Z';
+window.__podforgeBuild = '2026-12-16T17:05:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -66,6 +66,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 const WORKER = 'https://podforge-api.josami0001.workers.dev';
 const K = {
   subs: 'podforge.subs',
+  removed: 'podforge.removed',
   progress: 'podforge.progress',
   speed: 'podforge.speed',
   last: 'podforge.last',
@@ -1299,24 +1300,71 @@ function renderEpisodes() {
 function isSubscribed(id) {
   return state.subs.some((s) => s.id === id);
 }
+/* A second tab can subscribe or unsubscribe while this one is open: its write
+   goes straight to localStorage, so this tab's copy of the list is stale, and
+   the next change here would write that stale list back over it and silently
+   drop what the other tab just added. So merge with what is stored before every
+   change, and follow the other tab's writes as they happen. */
+function unionSubs(lists) {
+  const drop = new Set((state.removed || []).map(String));
+  const seen = new Set();
+  const out = [];
+  for (const list of lists) {
+    for (const s of list || []) {
+      if (!s || !s.id) continue;
+      const id = String(s.id);
+      if (seen.has(id) || drop.has(id)) continue;
+      seen.add(id);
+      out.push(s);
+    }
+  }
+  return out.slice(0, 200);
+}
+function syncSubsFromStore() {
+  const storedRemoved = readJson(K.removed, []);
+  if (Array.isArray(storedRemoved) && storedRemoved.length) {
+    state.removed = [...new Set([...(state.removed || []).map(String), ...storedRemoved.map(String)])].slice(-200);
+  }
+  const stored = readJson(K.subs, []);
+  if (!Array.isArray(stored)) return false;
+  const merged = unionSubs([state.subs, stored]);
+  const changed = merged.length !== state.subs.length;
+  state.subs = merged;
+  return changed;
+}
+function paintSubBtn(podcast) {
+  const btn = $('#subBtn');
+  if (!btn) return;
+  const on = isSubscribed(podcast.id);
+  btn.className = 'pill ' + (on ? 'ghost' : 'solid');
+  btn.textContent = on ? 'مشترك ✓' : 'اشترك';
+}
+window.addEventListener('storage', (e) => {
+  if (e.key !== K.subs && e.key !== K.removed) return;
+  if (!syncSubsFromStore()) return;
+  if (state.show) paintSubBtn(state.show);
+  if (state.view === 'library') renderLibrary();
+});
+
 function toggleSub(podcast) {
+  syncSubsFromStore();
+  const id = String(podcast.id);
   if (isSubscribed(podcast.id)) {
     state.subs = state.subs.filter((s) => s.id !== podcast.id);
-    /* remembered so the other device's copy is removed too, not resurrected by
-       the next merge */
-    state.removed = [...(state.removed || []).filter((x) => x !== String(podcast.id)), String(podcast.id)].slice(-200);
+    /* remembered so the other device's copy, and the other tab's, is removed
+       too instead of being resurrected by the next merge */
+    state.removed = [...(state.removed || []).filter((x) => x !== id), id].slice(-200);
     toast('شيلته من اشتراكاتك');
   } else {
-    state.subs = [podcast, ...state.subs].slice(0, 200);
+    /* subscribing again takes the id off the drop list, or the merge would
+       throw it away */
+    state.removed = (state.removed || []).filter((x) => x !== id);
+    state.subs = [podcast, ...state.subs.filter((s) => String(s.id) !== id)].slice(0, 200);
     toast('بقى في اشتراكاتك');
   }
   writeJson(K.subs, state.subs);
-  const btn = $('#subBtn');
-  if (btn) {
-    const on = isSubscribed(podcast.id);
-    btn.className = 'pill ' + (on ? 'ghost' : 'solid');
-    btn.textContent = on ? 'مشترك ✓' : 'اشترك';
-  }
+  writeJson(K.removed, state.removed || []);
+  paintSubBtn(podcast);
   if (state.view === 'library') renderLibrary();
   schedulePush();
 }
@@ -3778,6 +3826,7 @@ async function pushSubs(merge) {
     const build = (typeof window !== 'undefined' && window.__podforgeBuild) || '';
     await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: true, drop, build } });
     state.removed = [];
+    writeJson(K.removed, []);
     const stamp = new Date();
     localStorage.setItem('podforge.synced', stamp.toISOString());
     renderAccount();
