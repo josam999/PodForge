@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T07:32:00Z';
+window.__podforgeBuild = '2026-12-16T07:31:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1600,6 +1600,27 @@ function renderRadio(items) {
   paintFavButtons();
   renderFavs();
 }
+
+/* ---------------------------------------------------------------- *
+ * The circle, and the one place its permission is ever opened from
+ * ---------------------------------------------------------------- */
+function paintCircleRow() {
+  const card = document.getElementById('circleCard');
+  const app = window.PodForgeApp;
+  if (!card || !app || typeof app.overlayGranted !== 'function') return;
+  let on = false;
+  try { on = !!app.overlayGranted(); } catch (e) { on = false; }
+  card.hidden = false;
+  const state = document.getElementById('circleState');
+  const btn = document.getElementById('circleBtn');
+  if (state) state.textContent = on ? 'شغالة' : 'مقفولة';
+  if (btn) btn.textContent = on ? 'إعدادات الإذن' : 'افتح الإذن';
+}
+document.getElementById('circleBtn') && document.getElementById('circleBtn').addEventListener('click', () => {
+  try { window.PodForgeApp && window.PodForgeApp.openOverlaySettings(); } catch (e) { }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) paintCircleRow(); });
+paintCircleRow();
 
 /* ---------------------------------------------------------------- *
  * Player
