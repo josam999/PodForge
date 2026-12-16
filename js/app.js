@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T13:58:00Z';
+window.__podforgeBuild = '2026-12-16T15:30:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2700,9 +2700,21 @@ $('#epSort').addEventListener('click', () => {
 $$('.tab').forEach((t) => t.addEventListener('click', () => go(t.dataset.view)));
 
 let installEvent = null;
+/* an Android package is no use on an iPhone: there the home-screen install is
+   the whole story, so the download pill is not shown at all */
+(function () {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const btn = document.getElementById('apkBtn');
+  if (ios && btn) btn.remove();
+})();
+
+/* the two pills are the same offer on Android, so only one is ever shown: when
+   the browser offers its own install prompt, the download link steps aside */
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installEvent = e;
+  const apk = document.getElementById('apkBtn'); if (apk) apk.hidden = true;
   $('#installBtn').hidden = false;
 });
 $('#installBtn').addEventListener('click', async () => {
