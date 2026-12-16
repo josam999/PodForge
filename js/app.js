@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T13:10:00Z';
+window.__podforgeBuild = '2026-12-16T13:25:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1263,6 +1263,9 @@ function isSubscribed(id) {
 function toggleSub(podcast) {
   if (isSubscribed(podcast.id)) {
     state.subs = state.subs.filter((s) => s.id !== podcast.id);
+    /* remembered so the other device's copy is removed too, not resurrected by
+       the next merge */
+    state.removed = [...(state.removed || []).filter((x) => x !== String(podcast.id)), String(podcast.id)].slice(-200);
     toast('شيلته من اشتراكاتك');
   } else {
     state.subs = [podcast, ...state.subs].slice(0, 200);
@@ -3688,7 +3691,11 @@ async function pullSubs() {
 async function pushSubs(merge) {
   if (!authToken) return;
   try {
-    await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: !!merge } });
+    /* merge, and say what this device removed, so a second device adds to the
+       list instead of overwriting it */
+    const drop = Array.isArray(state.removed) ? state.removed.slice(0, 200) : [];
+    await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: true, drop } });
+    state.removed = [];
     const stamp = new Date();
     localStorage.setItem('podforge.synced', stamp.toISOString());
     renderAccount();
