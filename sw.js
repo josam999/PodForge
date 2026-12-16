@@ -4,7 +4,7 @@
    install pass fetches each shell file with cache:'reload' so it cannot copy a
    stale HTTP-cache entry into the new cache. Navigations stay network-first;
    stamped assets are immutable, so they are served from cache. */
-const BUILD = '2026-12-16T17:05:00Z';
+const BUILD = '2026-12-16T18:05:00Z';
 const CACHE = 'podforge-' + BUILD;
 const V = '?v=' + BUILD;
 /* Baked at build time: the exact bytes this build shipped for each stamped
@@ -13,10 +13,10 @@ const V = '?v=' + BUILD;
    cache hit is only trusted when the bytes hash to what this build shipped.
    Anything else is dropped and fetched again from the network. */
 const INTEGRITY = {
-  '/PodForge/': 'a92234574d02a5eed21c975c8e4605fa162dbce735f55a9473d49f0dd3944629',
-  '/PodForge/index.html': 'a92234574d02a5eed21c975c8e4605fa162dbce735f55a9473d49f0dd3944629',
-  '/PodForge/js/app.js?v=2026-12-16T17:05:00Z': '60d04b20e531ce1d0c7be8dc08abd19cd8ccbef5bd307f86fd5536346efb45dd',
-  '/PodForge/css/app.css?v=2026-12-16T17:05:00Z': 'c9cfc25636dd14e58b1038aae5db13af860391947d214dffc932bf7fb739c774',
+  '/PodForge/': 'd64de160c8f1149d5b426fa24283a3f284d44d34f8da2c5c555d291431c2b1dd',
+  '/PodForge/index.html': 'd64de160c8f1149d5b426fa24283a3f284d44d34f8da2c5c555d291431c2b1dd',
+  '/PodForge/js/app.js?v=2026-12-16T18:05:00Z': '843fcdc3fe35c2184336338946bfb3f327191a310630be829ee56550af771b63',
+  '/PodForge/css/app.css?v=2026-12-16T18:05:00Z': 'c9cfc25636dd14e58b1038aae5db13af860391947d214dffc932bf7fb739c774',
 };
 
 async function digest(buf) {
