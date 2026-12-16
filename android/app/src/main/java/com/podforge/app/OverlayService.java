@@ -20,6 +20,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -148,6 +149,12 @@ public class OverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        /* the permission can be taken away while this runs: no permission, no
+           service, and nothing left drawing or holding a notification */
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return;
+        }
         live = this;
         startForeground(1, buildNotification());
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
