@@ -87,13 +87,20 @@ jobs:
         run: |
           git config user.name "podforge-bot"
           git config user.email "podforge-bot@users.noreply.github.com"
-          git add podforge.apk
+          # This build's APK is kept outside the worktree: the loop below resets
+          # the worktree to main, and that would put main's older APK back over
+          # the one this run just built.
+          cp podforge.apk "$RUNNER_TEMP/podforge-built.apk"
           # main can move while a build runs, and an APK is a binary that cannot
           # be merged, so instead of rebasing we put our one file on the tip of
           # main and push that. Three tries covers a commit landing mid-push.
+          # The reset is --hard on purpose: a soft reset keeps this run's older
+          # tree, and committing that silently undoes every commit that landed
+          # while the build ran. That is how build 49 erased a page fix.
           for i in 1 2 3; do
             git fetch origin main
-            git reset --soft origin/main
+            git reset --hard origin/main
+            cp "$RUNNER_TEMP/podforge-built.apk" podforge.apk
             git add podforge.apk
             git commit -m "Publish the Android APK build ${{ github.run_number }}" || echo "nothing new to publish"
             if git push origin HEAD:main; then break; fi
