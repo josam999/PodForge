@@ -2,6 +2,15 @@ plugins {
     id 'com.android.application'
 }
 
+/* A real release key when CI has one: the keystore is written to the runner
+   from a repository secret and pointed at through the environment. Without it
+   the build falls back to the debug key, which Play Protect refuses to install
+   and which changes on every run, so updates cannot land on top of each other. */
+def ksPath = System.getenv("PODFORGE_KEYSTORE")
+def ksPass = System.getenv("PODFORGE_KEYSTORE_PASSWORD")
+def ksAlias = System.getenv("PODFORGE_KEY_ALIAS") ?: "podforge"
+def hasKey = ksPath != null && ksPass != null && file(ksPath).exists()
+
 android {
     namespace 'com.podforge.app'
     compileSdk 34
@@ -14,9 +23,21 @@ android {
         versionName "1.1"
     }
 
+    signingConfigs {
+        release {
+            if (hasKey) {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (hasKey) signingConfig signingConfigs.release
         }
     }
 
