@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T13:25:00Z';
+window.__podforgeBuild = '2026-12-16T13:40:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -3694,7 +3694,8 @@ async function pushSubs(merge) {
     /* merge, and say what this device removed, so a second device adds to the
        list instead of overwriting it */
     const drop = Array.isArray(state.removed) ? state.removed.slice(0, 200) : [];
-    await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: true, drop } });
+    const build = (typeof window !== 'undefined' && window.__podforgeBuild) || '';
+    await authCall('/api/me/subs', { method: 'PUT', body: { subs: state.subs, merge: true, drop, build } });
     state.removed = [];
     const stamp = new Date();
     localStorage.setItem('podforge.synced', stamp.toISOString());
