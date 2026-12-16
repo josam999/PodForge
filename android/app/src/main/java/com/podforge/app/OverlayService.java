@@ -77,12 +77,6 @@ public class OverlayService extends Service {
     static final int STROKE = 0xFFE6EDF8;
     static final int INK = 0xFF0B1B33;
 
-    /* Tapjacking guard. While this is on, a touch that arrives while another
-       app's window is lying over the circle is ignored instead of obeyed. It
-       is off until a phone confirms it: some ROMs mark ordinary system windows
-       as obscured, and the cost of a false positive is one tap doing nothing. */
-    static final boolean FILTER_OBSCURED = false;
-
     static final int[] SLEEP_MINUTES = {15, 30, 45, 60};
     static final String[] SLEEP_LABELS = {"١٥ د", "٣٠ د", "٤٥ د", "٦٠ د"};
 
@@ -228,7 +222,6 @@ public class OverlayService extends Service {
             return;
         }
         dot.setClickable(true);
-        dot.setFilterTouchesWhenObscured(FILTER_OBSCURED);
         dot.setPlaying(playing);
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 1000L);
@@ -364,7 +357,6 @@ public class OverlayService extends Service {
 
             RoundButton b = new RoundButton(this, icon);
             b.setClickable(true);
-            b.setFilterTouchesWhenObscured(FILTER_OBSCURED);
             final int which = k;
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { fire(which); }
@@ -439,7 +431,6 @@ public class OverlayService extends Service {
         for (int j = 0; j < 4; j++) {
             Pill p = new Pill(this, SLEEP_LABELS[j]);
             p.setClickable(true);
-            p.setFilterTouchesWhenObscured(FILTER_OBSCURED);
             final int minutes = SLEEP_MINUTES[j];
             p.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
