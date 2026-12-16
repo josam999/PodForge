@@ -7,6 +7,27 @@
 const BUILD = '2026-12-16T08:05:00Z';
 const CACHE = 'podforge-' + BUILD;
 const V = '?v=' + BUILD;
+/* Baked at build time: the exact bytes this build shipped for each stamped
+   shell file. The origin is shared with every other project published under the
+   same account, and any page on that origin can write into this cache, so a
+   cache hit is only trusted when the bytes hash to what this build shipped.
+   Anything else is dropped and fetched again from the network. */
+const INTEGRITY = {
+  '/PodForge/': '4cd36990c33750b9e9104d4881986937949d8fe91dfc4c8d7c7688343b7f50c9',
+  '/PodForge/index.html': '4cd36990c33750b9e9104d4881986937949d8fe91dfc4c8d7c7688343b7f50c9',
+  '/PodForge/js/app.js?v=2026-12-16T08:05:00Z': '39785f3dfaacdda403c40e59e974f21506727226807ee03c6c70f1440f0b97cd',
+  '/PodForge/css/app.css?v=2026-12-16T08:05:00Z': 'd39a00dca75ed2e56ab6c65e1de92181899d41da6bcf782c999ae00f031239a5',
+};
+
+async function digest(buf) {
+  const d = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function wantFor(req) {
+  const u = new URL(req.url);
+  return INTEGRITY[u.pathname + u.search] || '';
+}
 const SHELL = [
   './',
   './index.html',
@@ -57,10 +78,26 @@ async function networkFirst(req) {
 
 async function cacheFirst(req) {
   const cache = await caches.open(CACHE);
+  const want = wantFor(req);
   const hit = await cache.match(req, { ignoreSearch: false });
-  if (hit) return hit;
+  if (hit) {
+    if (!want) return hit;
+    let ok = false;
+    try { ok = (await digest(await hit.clone().arrayBuffer())) === want; } catch (e) { ok = false; }
+    if (ok) return hit;
+    /* the bytes in this cache are not the bytes this build shipped */
+    await cache.delete(req);
+  }
   const res = await fetch(req);
-  if (res && res.ok) cache.put(req, res.clone());
+  if (res && res.ok) {
+    const forHash = res.clone();
+    const forCache = res.clone();
+    let ok = true;
+    if (want) {
+      try { ok = (await digest(await forHash.arrayBuffer())) === want; } catch (e) { ok = true; }
+    }
+    if (ok) cache.put(req, forCache).catch(() => {});
+  }
   return res;
 }
 
