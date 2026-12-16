@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T09:35:00Z';
+window.__podforgeBuild = '2026-12-16T12:40:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -292,8 +292,20 @@ async function api(path, params = {}, signal) {
 /* ---------------------------------------------------------------- *
  * Views
  * ---------------------------------------------------------------- */
+/* Every move between screens goes into the browser history, so the phone's back
+   gesture steps back through the app instead of closing it, and the browser's
+   back button returns to the screen you came from. The entry carries the view
+   and, when a show is open, enough to reopen it. */
+function rememberView(view, show) {
+  try {
+    history.pushState({ view, show: show || null }, '');
+  } catch (e) { /* a browser that refuses history still works, it just steps out */ }
+}
+
 function go(view, opts = {}) {
+  const changed = state.view !== view;
   state.view = view;
+  if (!opts.silent && changed) rememberView(view, view === 'show' ? state.show : null);
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
   if (view === 'library') renderLibrary();
@@ -301,6 +313,14 @@ function go(view, opts = {}) {
   if (view !== 'radio') $('#radioGrid')?.__strip?.stop();
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
+
+try { history.replaceState({ view: 'discover' }, ''); } catch (e) { /* no history, no harm */ }
+window.addEventListener('popstate', (e) => {
+  const st = e.state;
+  if (!st) { go('discover', { silent: true }); return; }
+  if (st.view === 'show' && st.show && st.show.title) { openShow(st.show, { silent: true }); return; }
+  go(st.view || 'discover', { silent: true });
+});
 
 /* ---------------------------------------------------------------- *
  * Cards
@@ -1145,10 +1165,13 @@ function finishSearch(q, shown, local, seq, mode = 'settled', pendingEps = null)
 /* ---------------------------------------------------------------- *
  * Show + episodes
  * ---------------------------------------------------------------- */
-async function openShow(podcast) {
+async function openShow(podcast, opts = {}) {
   state.show = podcast;
   state.episodes = [];
-  go('show');
+  go('show', { silent: true });
+  if (!opts.silent) {
+    rememberView('show', { id: podcast.id, title: podcast.title, author: podcast.author, art: podcast.art, feed: podcast.feed, cc: podcast.cc, genre: podcast.genre });
+  }
   const hero = $('#showHero');
   const art = safeHttp(podcast.art);
   const subscribed = isSubscribed(podcast.id);
