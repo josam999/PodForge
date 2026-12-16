@@ -22,12 +22,17 @@ jobs:
       - name: Render the sizes iOS uses
         run: |
           set -e
-          if command -v magick >/dev/null 2>&1; then IM=magick; else IM=convert; fi
-          echo "using $IM"
-          for S in 120 152 167 180; do
-            "$IM" icons/icon-512.png -resize ${S}x${S} -strip "icons/apple-touch-icon-${S}.png"
-            ls -l "icons/apple-touch-icon-${S}.png"
-          done
+          python3 -m pip install --quiet --disable-pip-version-check pillow
+          python3 - <<'PY'
+          from PIL import Image
+          src = Image.open('icons/icon-512.png').convert('RGBA')
+          for s in (120, 152, 167, 180):
+              out = f'icons/apple-touch-icon-{s}.png'
+              src.resize((s, s), Image.LANCZOS).save(out, optimize=True)
+              im = Image.open(out)
+              print(out, im.size, im.mode)
+          PY
+          ls -l icons/apple-touch-icon-*.png
 
       - name: Commit them if they changed
         run: |
