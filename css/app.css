@@ -1024,3 +1024,7 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .psrc.diff,.fpsrc.diff{color:#a3260f}
 .fpsrc{font-size:12px;margin-top:4px}
 .hsrc{font-size:11.5px;margin-top:3px}
+
+/* says what the row actually is: Apple's chart, with our own search counts able
+   to lift a show above it */
+.sect-sub{font-size:11.5px;color:var(--ink3);margin:-6px 0 10px;line-height:1.6}
