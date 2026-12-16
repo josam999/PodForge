@@ -1,7 +1,31 @@
+/* A browser in a locked-down private mode throws on every localStorage call.
+   That used to take the whole boot with it: two uncaught errors and then a
+   player update before the code that owns it had run. If the store cannot be
+   written, the app runs on an in-memory copy for this visit - nothing is
+   remembered, everything still works. */
+(function () {
+  try {
+    const probe = '__pf_probe';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+    return;
+  } catch (e) { /* storage is not usable, fall through to the shim */ }
+  const mem = new Map();
+  const shim = {
+    getItem: (k) => (mem.has(String(k)) ? mem.get(String(k)) : null),
+    setItem: (k, v) => { mem.set(String(k), String(v)); },
+    removeItem: (k) => { mem.delete(String(k)); },
+    clear: () => { mem.clear(); },
+    key: (i) => { const ks = [...mem.keys()]; return i < ks.length ? ks[i] : null; },
+    get length() { return mem.size; },
+  };
+  try { Object.defineProperty(window, 'localStorage', { configurable: true, get: () => shim }); } catch (e) { /* nothing else to try */ }
+})();
+
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T13:40:00Z';
+window.__podforgeBuild = '2026-12-16T13:58:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2391,12 +2415,39 @@ $('#pDownload').addEventListener('click', () => {
   downloadEpisode(state.current.episode, state.current.podcast);
 });
 
+/* Downloads sit in the browser's best-effort storage unless the site asks for
+   more, and best-effort storage can be cleared by the browser without a word.
+   Ask once, on the first download, and be plain when the answer is no. */
+async function askPersist() {
+  try {
+    if (!navigator.storage || !navigator.storage.persist) return true;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch (e) { return true; /* a browser that cannot answer is not a refusal */ }
+}
+
+async function roomForDownload(want) {
+  try {
+    if (!navigator.storage || !navigator.storage.estimate) return true;
+    const est = await navigator.storage.estimate();
+    const free = (est.quota || 0) - (est.usage || 0);
+    if (!free) return true;
+    if (want && want > free) return false;
+    return free > 20 * 1024 * 1024;
+  } catch (e) { return true; }
+}
+
 async function downloadEpisode(ep, podcast) {
   if (!ep || !ep.id) return;
   if (state.downloads[ep.id]) {
     toast('الحلقة دي محمّلة عندك');
     return;
   }
+  if (!(await roomForDownload(Number(ep.bytes) || 0))) {
+    toast('مفيش مساحة كفاية على الموبايل للحلقة دي');
+    return;
+  }
+  const durable = await askPersist();
   toast('بدأت التحميل…');
   const direct = safeHttp(ep.audio);
   if (!direct) {
@@ -2420,7 +2471,8 @@ async function downloadEpisode(ep, podcast) {
     };
     await idbPut(ep.id, { ...meta, blob });
     state.downloads[ep.id] = meta;
-    toast('اتحمّلت، هتلاقيها في مكتبتي');
+    /* the promise the browser gave, in the same sentence as the download */
+    toast(durable ? 'اتحمّلت، هتلاقيها في مكتبتي' : 'اتحمّلت، بس المتصفح مش ضامن يحفظها لو المساحة قلت');
     renderLibrary();
     updatePlayer();
     if (state.view === 'show') renderEpisodes();
@@ -3417,15 +3469,15 @@ $('#fpMute').addEventListener('click', (ev) => {
    so a speed change or a pause never restarts it and nothing repaints per frame.
    One revolution takes 4s at 1x and scales with the playback rate. */
 const DISC_TURN_MS = 4000;
-let discAnims = [];
+var discAnims = [];   /* hoisted: a player update can arrive before this line */
 function discAnimation() {
-  if (discAnims.length) return discAnims[0];
+  if (discAnims && discAnims.length) return discAnims[0];
   const els = [$('#discArt'), $('#pDisc')].filter((el) => el && typeof el.animate === 'function');
   discAnims = els.map((el) => el.animate(
     [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
     { duration: DISC_TURN_MS, iterations: Infinity, easing: 'linear' }
   ));
-  discAnims.forEach((a) => { a.playbackRate = state.speed || 1; a.pause(); });
+  (discAnims || []).forEach((a) => { a.playbackRate = state.speed || 1; a.pause(); });
   return discAnims[0] || null;
 }
 
@@ -3451,7 +3503,7 @@ function syncDisc(playing) {
   if (disc) disc.classList.toggle('spinning', !!playing);
   if (!discAnimation()) return;
   const rate = state.speed || 1;
-  discAnims.forEach((anim) => {
+  (discAnims || []).forEach((anim) => {
     if (anim.playbackRate !== rate) easeDiscRate(anim, rate);
     if (playing && anim.playState !== 'running') anim.play();
     else if (!playing && anim.playState === 'running') anim.pause();
