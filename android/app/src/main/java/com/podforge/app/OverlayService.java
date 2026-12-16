@@ -542,7 +542,9 @@ public class OverlayService extends Service {
             /* the mode switch: flip, swap its own icon, tell the page */
             radioMode = !radioMode;
             if (fan[5] instanceof RoundButton) ((RoundButton) fan[5]).setIcon(radioMode ? Icon.RADIO : Icon.BARS);
-            command(radioMode ? "radio" : "episodes");
+            /* a mode switch, not a plain navigation: the page decides whether
+               something is already playing before it starts anything */
+            command(radioMode ? "mode:radio" : "mode:podcast");
             return;
         }
         if (which == 1) command("prev");
@@ -591,6 +593,10 @@ public class OverlayService extends Service {
         if (!bridgeAlive) toast("الصفحة لسه بتفتح، جرّب بعد لحظة");
         if (c.startsWith("sleep:")) {
             MainActivity.sendCommand("\"sleep\"," + c.substring(6));
+            return;
+        }
+        if (c.startsWith("mode:")) {
+            MainActivity.sendCommand("\"mode\",\"" + c.substring(5) + "\"");
             return;
         }
         MainActivity.sendCommand("\"" + c + "\"");
