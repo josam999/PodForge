@@ -85,7 +85,6 @@ public class MainActivity extends AppCompatActivity {
         }, 6000);
 
         askNotifications();
-        ensureOverlayPermission();
     }
 
     /** Runs a bridge call inside the page. Safe from any thread. */
@@ -108,34 +107,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void ensureOverlayPermission() {
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            try {
-                startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + getPackageName())), REQ_OVERLAY);
-            } catch (Exception ignored) { }
-        } else {
-            startBubble();
-        }
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
-        /* The permission can be granted while we are away, and the service may
-           have started before it existed. Every resume re-asks the service for
-           the bubble, which is the one thing that has to be there. */
-        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
-            startBubble();
-        } else {
-            Toast.makeText(this, "محتاج إذن «العرض فوق التطبيقات» عشان الدايرة تظهر", Toast.LENGTH_LONG).show();
-        }
+        /* Nothing is ever requested from here. The overlay permission is opened
+           only when he taps the row in settings, and this only reads the answer:
+           granted means the circle runs, not granted means the service stops and
+           the row says it is off. */
+        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) startBubble();
+        else stopBubble();
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OVERLAY) startBubble();
+    private void stopBubble() {
+        try { stopService(new Intent(this, OverlayService.class)); } catch (Exception ignored) { }
     }
 
     private void startBubble() {
@@ -167,6 +151,22 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openBubble() {
             OverlayService.showBubbleFromApp();
+        }
+
+        /** Whether the circle may draw over other apps right now. */
+        @JavascriptInterface
+        public boolean overlayGranted() {
+            return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this);
+        }
+
+        /** Opens the system screen for this app's overlay permission, and only
+         *  when the person asked for it from the settings row. */
+        @JavascriptInterface
+        public void openOverlaySettings() {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { }
         }
 
         @JavascriptInterface
