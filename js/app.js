@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T17:05:00Z';
+window.__podforgeBuild = '2026-12-16T18:05:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -304,14 +304,34 @@ function safePlay(onRefused) {
 /* ---------------------------------------------------------------- *
  * API
  * ---------------------------------------------------------------- */
-async function api(path, params = {}, signal) {
+async function api(path, params = {}, signal, timeoutMs = 12000) {
   const url = new URL(WORKER + path);
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   });
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error('api ' + res.status);
-  return res.json();
+  /* A request that never answers leaves the search on "بندوّر" for ever, which
+     looks exactly like a frozen app. Give it a deadline, and keep the deadline
+     apart from the caller's own abort: an abort means a newer query is coming,
+     a timeout means the answer is not coming at all. */
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const relay = () => ctrl.abort();
+  if (signal) {
+    if (signal.aborted) ctrl.abort();
+    else signal.addEventListener('abort', relay, { once: true });
+  }
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+  try {
+    const res = await fetch(url.toString(), { signal: ctrl.signal });
+    if (!res.ok) throw new Error('api ' + res.status);
+    return await res.json();
+  } catch (err) {
+    if (timedOut) throw new Error('api timeout');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', relay);
+  }
 }
 
 /* ---------------------------------------------------------------- *
@@ -853,8 +873,13 @@ function onSearch() {
   searchTimer = setTimeout(() => {
     if (q) $('#searchPanel').hidden = true;
     else if (document.activeElement === $('#q')) $('#searchPanel').hidden = false;
-    if (state.view === 'radio') runRadioSearch(q);
-    else runSearch(q);
+    if (state.view === 'radio') { runRadioSearch(q); return; }
+    /* The search field sits on every screen, so a query typed while a show or
+       the library is open used to run into the discover view nobody was
+       looking at: the heading and the cards changed, the screen did not, and it
+       read as a frozen app. Bring the results into view. */
+    if (q && state.view !== 'discover') go('discover');
+    runSearch(q);
   }, 320);
 }
 
