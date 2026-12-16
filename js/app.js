@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T19:05:00Z';
+window.__podforgeBuild = '2026-12-16T18:05:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1940,16 +1940,6 @@ window.__pfBridge = (cmd, arg) => {
       else safePlay();
     } else if (cmd === 'play') safePlay();
     else if (cmd === 'pause') audio.pause();
-    else if (cmd === 'routepause') {
-      /* The output device went away: headphones unplugged, AirPods
-         disconnected. The system told the app, the app told us. Carrying on
-         through the phone's own speaker is the wrong answer, and a plain pause
-         is not enough either: anything that replays what "should" be playing
-         would put the sound back on the speaker. So this is a stop. */
-      state.wantPlaying = false;
-      try { audio.pause(); } catch {}
-      updatePlayer();
-    }
     else if (cmd === 'next') playNext();
     else if (cmd === 'prev') playPrev();
     else if (cmd === 'radio') go('radio');
