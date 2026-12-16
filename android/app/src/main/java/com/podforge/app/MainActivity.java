@@ -142,7 +142,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** The page reports what it is playing so the bubble can show it. */
-    public static class Bridge {
+    /* not static: the two overlay methods need the activity to ask the system
+       about this app's permission and to open its settings screen */
+    public class Bridge {
         @JavascriptInterface
         public void state(String json) {
             OverlayService.onPageState(json);
