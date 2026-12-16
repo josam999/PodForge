@@ -47,6 +47,10 @@ public class MainActivity extends AppCompatActivity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        /* the shell only ever loads the site over https: no file:// and no
+           content:// page has any business running with this bridge attached */
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
 
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
