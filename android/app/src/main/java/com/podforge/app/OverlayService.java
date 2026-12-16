@@ -131,6 +131,18 @@ public class OverlayService extends Service {
         }
     };
 
+    /* When the route goes away - headphones pulled, the Bluetooth set switched
+       off or walked out of range - the system says so here. The page plays the
+       audio, so the answer is to tell the page to stop rather than let the sound
+       fall out of the phone's speaker in a room the person did not choose. */
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (i == null || !AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction())) return;
+            if (!playingAccordingToPage()) return;
+            MainActivity.sendCommand("\"routepause\"");
+        }
+    };
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (dot != null) {
@@ -167,6 +179,11 @@ public class OverlayService extends Service {
         try {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(screenReceiver, screen);
+        } catch (Exception ignored) { }
+        IntentFilter noisy = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisyReceiver, noisy, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(noisyReceiver, noisy);
         } catch (Exception ignored) { }
 
         if (prefs().getBoolean(PREF_BUBBLE, true)) addBubble();
@@ -661,6 +678,17 @@ public class OverlayService extends Service {
         } catch (Exception ignored) { }
     }
 
+    /** The page reports what it is doing; this is the last word it gave us. */
+    private boolean playingAccordingToPage() {
+        String js = lastState;
+        if (js == null || js.length() == 0) return false;
+        try {
+            return new org.json.JSONObject(js).optBoolean("playing", false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static void onPageState(String json) {
         bridgeAlive = true;
         lastState = json == null ? "" : json;
@@ -714,6 +742,7 @@ public class OverlayService extends Service {
     @Override
     public void onDestroy() {
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
+        try { unregisterReceiver(noisyReceiver); } catch (Exception ignored) { }
         handler.removeCallbacks(retry);
         teardown();
         live = null;
