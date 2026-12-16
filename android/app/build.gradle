@@ -30,6 +30,13 @@ android {
                 storePassword ksPass
                 keyAlias ksAlias
                 keyPassword ksPass
+                /* v3 carries the proof-of-rotation lineage: without it a lost
+                   keystore means this app can never be updated again under its
+                   identity. v1 is pointless at minSdk 24. */
+                enableV1Signing false
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
             }
         }
     }
