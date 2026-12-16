@@ -67,7 +67,8 @@ h1,h2,h3{margin:0;font-weight:700}
 .top{
   position:sticky;top:0;z-index:30;
   display:flex;align-items:center;justify-content:space-between;gap:var(--sp-10);
-  padding:var(--sp-14) var(--sp-16) var(--sp-8);
+  /* the notch and the status bar: an installed web app draws under them */
+  padding:calc(var(--sp-14) + env(safe-area-inset-top,0px)) var(--sp-16) var(--sp-8);
   background:linear-gradient(180deg,rgba(244,247,252,.96),rgba(244,247,252,.82));
   backdrop-filter:blur(12px);
 }
@@ -79,6 +80,11 @@ h1,h2,h3{margin:0;font-weight:700}
 }
 .logo svg{width:21px;height:21px}
 .brand-name{font-size:19px;font-weight:800;letter-spacing:.2px;color:var(--blue900)}
+.topacts{display:flex;align-items:center;gap:var(--sp-h7);flex:0 0 auto}
+.brand{min-width:0}
+.brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:400px){ .topacts .install{font-size:12px;padding:6px 11px} }
+.topacts .install{white-space:nowrap;text-decoration:none}
 .install{
   font-size:12.5px;font-weight:700;color:var(--blue600);
   background:#fff;border:1px solid var(--blue100);border-radius:999px;padding:var(--sp-h7) var(--sp-h13);
