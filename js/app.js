@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-15T19:05:00Z';
+window.__podforgeBuild = '2026-12-16T03:56:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1632,6 +1632,41 @@ function reportToShell() {
   }
 }
 
+/* The sixth button on the floating circle is the mode switch. It takes him to
+   that side of the app, and only when nothing is playing does it start
+   something at random by itself: a running player is never cut into. */
+function switchMode(which) {
+  const radio = which === 'radio';
+  go(radio ? 'radio' : 'discover');
+  if (state.current) return;
+  randomPlay(radio);
+}
+
+async function randomPlay(radio) {
+  try {
+    if (radio) {
+      if (!Array.isArray(state.radio) || !state.radio.length) await loadRadio();
+      const list = (state.radio || []).filter((s) => s && safeHttp(s.url));
+      if (!list.length) {
+        toast('مفيش محطة شغالة دلوقتي');
+        return;
+      }
+      playStation(list[Math.floor(Math.random() * list.length)]);
+      return;
+    }
+    const data = await api('/api/latest', { limit: 12 });
+    const items = (data.items || []).filter((x) => x && x.ep && safeHttp(x.ep.audio));
+    if (!items.length) {
+      toast('مفيش حلقة تبدأ دلوقتي');
+      return;
+    }
+    const pick = items[Math.floor(Math.random() * items.length)];
+    await playEpisode(pick.ep, pick.show || null);
+  } catch {
+    toast('مش قادر أبدأ حاجة عشوائية دلوقتي');
+  }
+}
+
 window.__pfBridge = (cmd, arg) => {
   try {
     if (cmd === 'toggle') {
@@ -1643,6 +1678,7 @@ window.__pfBridge = (cmd, arg) => {
     else if (cmd === 'prev') playPrev();
     else if (cmd === 'radio') go('radio');
     else if (cmd === 'episodes') go('discover');
+    else if (cmd === 'mode') switchMode(arg);
     else if (cmd === 'sleep') {
       const min = Number(arg) || 0;
       if (min > 0) startSleep(min);
