@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T08:05:00Z';
+window.__podforgeBuild = '2026-12-16T09:35:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1913,6 +1913,48 @@ async function playEpisode(ep, podcast) {
   updatePlayer();
 }
 
+/* ---- stations that will not open -----------------------------------------
+   One bad afternoon is not a verdict. A failure is reported once per visit and
+   the server decides: three different installs inside two weeks and the station
+   stops being offered, one success and it comes back. This screen only follows
+   that answer. */
+function stationSid() {
+  let v = '';
+  try { v = localStorage.getItem('pf-sid') || ''; } catch (e) { v = ''; }
+  if (!/^[0-9a-f]{24}$/.test(v)) {
+    try {
+      v = Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('pf-sid', v);
+    } catch (e) { v = v || 'anon0000000000000000000'; }
+  }
+  return v;
+}
+const stationReported = new Set();
+function reportStation(st, ok) {
+  const url = st && st.url;
+  if (!url) return;
+  const tag = (ok ? 'ok:' : 'no:') + url;
+  if (stationReported.has(tag)) return;
+  stationReported.add(tag);
+  try {
+    fetch(`${WORKER}/api/station/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ u: url, sid: stationSid(), ok: !!ok }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.hidden) return;
+        /* the server has stopped offering it: take it out of what is on screen,
+           so the next and previous buttons skip it as well. A saved station is
+           his to keep, so favourites are left alone. */
+        state.radio = (state.radio || []).filter((s) => s.url !== url);
+        renderRadio(state.radio);
+      })
+      .catch(() => {});
+  } catch (e) { /* a report that cannot be sent changes nothing */ }
+}
+
 function playStation(st) {
   let src = safeHttp(st.url);
   if (!src) {
@@ -1927,7 +1969,12 @@ function playStation(st) {
   mediaSessionFor(state.current);
   writeJson(K.last, { kind: 'station', id: st.id, title: st.title, sub: state.current.sub, art: st.art, station: st });
   state.wantPlaying = true;
-  safePlay(() => toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية'));
+  safePlay((err) => {
+    const gesture = !err || err.name === 'NotAllowedError' || err.name === 'AbortError'
+      || /gesture|autoplay|allow/i.test(String(err && err.message));
+    if (!gesture) reportStation(st, false);
+    toast('المحطة دي مش بتفتح دلوقتي، جرّب محطة تانية');
+  });
   updatePlayer();
   paintFavButtons();
 }
@@ -2161,7 +2208,11 @@ function queueNext() {
 }
 audio.addEventListener('error', () => {
   if (!state.current) return;
+  if (state.current.kind === 'station') reportStation(state.current.station, false);
   toast('الملف ده مش بيفتح. جرّب حلقة تانية أو المحطة.');
+});
+audio.addEventListener('playing', () => {
+  if (state.current && state.current.kind === 'station') reportStation(state.current.station, true);
 });
 
 /* The same two buttons move between stations when what is playing is radio.
