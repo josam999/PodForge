@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T07:31:00Z';
+window.__podforgeBuild = '2026-12-16T07:45:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -58,10 +58,9 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const esc = (v) =>
   String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/* Where the sound actually comes from. The identity on screen (title, author,
-   cover) can come from the catalogue while the audio comes from anywhere the
-   feed names, so the host is shown next to it and flagged when it is not the
-   feed's own host. */
+/* Where the sound comes from, as a plain line of fact: no warning, no colour.
+   Radio is not shown at all - a station streaming from its own host is normal -
+   and a podcast gets one muted line with the host the audio comes from. */
 const sourceUrl = (u) => {
   try {
     const x = new URL(String(u || ''), location.href);
@@ -70,22 +69,12 @@ const sourceUrl = (u) => {
   } catch (e) { return null; }
 };
 const hostOf = (u) => { const x = sourceUrl(u); return x ? x.hostname.replace(/^www\./, '') : ''; };
-/* the part of a host that a person would call "the same place": cdn.example.com
-   and feeds.example.com are the same site, example.com and evil.example are not */
-const baseDomain = (h) => {
-  const p = String(h || '').toLowerCase().split('.').filter(Boolean);
-  if (p.length <= 2) return p.join('.');
-  const two = p.slice(-2).join('.');
-  const three = p.slice(-3).join('.');
-  return /^(co|com|org|net|gov|edu|ac|or|ne|go|sh)\.[a-z]{2}$/.test(two) ? three : two;
-};
 const audioSourceLine = (cur) => {
-  const raw = cur && (cur.src || (cur.episode && cur.episode.audio) || (cur.station && cur.station.url));
-  const now = sourceUrl(raw || audio.currentSrc || audio.src);
+  if (!cur || cur.live || cur.kind === 'station') return { text: '', diff: false };
+  const raw = cur.src || (cur.episode && cur.episode.audio) || '';
+  const now = sourceUrl(raw);
   if (!now) return { text: '', diff: false };
-  const feed = sourceUrl(cur && cur.podcast && cur.podcast.feed);
-  const diff = !!(feed && baseDomain(feed.hostname) !== baseDomain(now.hostname));
-  return { text: 'الصوت من ' + now.hostname.replace(/^www\./, '') + (diff ? ' · مصدر مختلف عن البودكاست' : ''), diff };
+  return { text: 'الصوت من ' + now.hostname.replace(/^www\./, ''), diff: false };
 };
 
 const safeHttp = (u) => {
