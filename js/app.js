@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T07:25:00Z';
+window.__podforgeBuild = '2026-12-16T07:32:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -70,12 +70,21 @@ const sourceUrl = (u) => {
   } catch (e) { return null; }
 };
 const hostOf = (u) => { const x = sourceUrl(u); return x ? x.hostname.replace(/^www\./, '') : ''; };
+/* the part of a host that a person would call "the same place": cdn.example.com
+   and feeds.example.com are the same site, example.com and evil.example are not */
+const baseDomain = (h) => {
+  const p = String(h || '').toLowerCase().split('.').filter(Boolean);
+  if (p.length <= 2) return p.join('.');
+  const two = p.slice(-2).join('.');
+  const three = p.slice(-3).join('.');
+  return /^(co|com|org|net|gov|edu|ac|or|ne|go|sh)\.[a-z]{2}$/.test(two) ? three : two;
+};
 const audioSourceLine = (cur) => {
   const raw = cur && (cur.src || (cur.episode && cur.episode.audio) || (cur.station && cur.station.url));
   const now = sourceUrl(raw || audio.currentSrc || audio.src);
   if (!now) return { text: '', diff: false };
   const feed = sourceUrl(cur && cur.podcast && cur.podcast.feed);
-  const diff = !!(feed && feed.hostname !== now.hostname);
+  const diff = !!(feed && baseDomain(feed.hostname) !== baseDomain(now.hostname));
   return { text: 'الصوت من ' + now.hostname.replace(/^www\./, '') + (diff ? ' · مصدر مختلف عن البودكاست' : ''), diff };
 };
 
@@ -730,6 +739,10 @@ let searchCtrl = null;
 let searchSeq = 0;
 let radioSeq = 0;
 
+/* a heading is not a text field: a 300 character query must not push the page
+   sideways, so what is shown is shortened and the rest stays in the input */
+const shortQ = (q) => { const t = String(q || ''); return t.length > 42 ? t.slice(0, 42) + '…' : t; };
+
 function onSearch() {
   const q = $('#q').value.trim();
   $('#clearQ').hidden = !q;
@@ -744,7 +757,7 @@ function onSearch() {
 
 async function runSearch(q) {
   const seq = ++searchSeq;
-  if (!q || q.length < 2) {
+  if (!q) {
     $('#resultsWrap').hidden = true;
     $('#resultsMoreWrap').hidden = true;
     $('#topWrap').hidden = false;
@@ -762,7 +775,7 @@ async function runSearch(q) {
     $('#continueWrap').hidden = true;
     $('#resultsMoreWrap').hidden = true;
     $('#resultsWrap').hidden = false;
-    $('#resultsTitle').textContent = `نتايج «${q}»`;
+    $('#resultsTitle').textContent = `نتايج «${shortQ(q)}»`;
     $('#resultsGrid').innerHTML = '';
     renderEpisodeHits(q, []);
     renderPersonBlock(q, []);
@@ -780,7 +793,7 @@ async function runSearch(q) {
   $('#continueWrap').hidden = true;
   $('#resultsWrap').hidden = false;
   $('#resultsEmpty').hidden = true;
-  $('#resultsTitle').textContent = `نتايج «${q}»`;
+  $('#resultsTitle').textContent = `نتايج «${shortQ(q)}»`;
   const grid = $('#resultsGrid');
 
   // The catalog lives in the app, so the first results are instant and work offline.
@@ -983,6 +996,16 @@ function saveEpisodes(q, eps) {
 /* Tell the worker what the person actually saw: its own answer plus the
    catalog rows merged in. The count is the honest one, and the titles are what
    he needs to see when a query comes back empty. No identifier of any kind. */
+let reportTok = { t: '', e: 0 };
+async function reportToken() {
+  if (reportTok.t && reportTok.e > Date.now() + 30000) return reportTok.t + '.' + reportTok.e;
+  const res = await fetch(WORKER + '/api/report-token', { cache: 'no-store' });
+  const d = await res.json();
+  if (!d || !d.t) throw new Error('no token');
+  reportTok = { t: d.t, e: d.e };
+  return reportTok.t + '.' + reportTok.e;
+}
+
 function reportSearch(q, shown, nothingFound) {
   try {
     const body = JSON.stringify({
@@ -995,9 +1018,10 @@ function reportSearch(q, shown, nothingFound) {
          said about its own call. */
       d: (state.searchDegraded && nothingFound) ? 'apple' : '',
     });
-    fetch(WORKER + '/api/searchlog/report', {
-      method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' },
-    }).catch(() => {});
+    reportToken().then((tok) => fetch(WORKER + '/api/searchlog/report', {
+      method: 'POST', body, keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'X-PodForge-Report': tok },
+    })).catch(() => {});
   } catch (_) {}
 }
 
@@ -1007,7 +1031,7 @@ function finishSearch(q, shown, local, seq, mode = 'settled', pendingEps = null)
   const grid = $('#resultsGrid');
   const total = shown.length;
   const asRows = total > 0 && total <= 2;
-  $('#resultsTitle').textContent = total ? `نتايج «${q}» · ${total}` : `نتايج «${q}»`;
+  $('#resultsTitle').textContent = total ? `نتايج «${shortQ(q)}» · ${total}` : `نتايج «${shortQ(q)}»`;
   const personShown = (() => { const w = document.getElementById('personWrap'); return !!w && !w.hidden; })();
   const episodesShown = (() => { const w = document.getElementById('epHitsWrap'); return !!w && !w.hidden; })();
   /* one log row per query, written once the last answer is in, and only
