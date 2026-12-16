@@ -1016,3 +1016,11 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .favrm{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--line);border-radius:50%;
   background:var(--blue50);color:var(--ink3);display:grid;place-items:center;cursor:pointer}
 .favrm svg{width:14px;height:14px}
+
+/* where the sound comes from: the identity on screen can come from the
+   catalogue while the audio comes from wherever the feed points */
+.psrc,.fpsrc,.hsrc{font-size:10.5px;line-height:1.4;color:var(--ink3);margin-top:2px;
+  direction:ltr;text-align:right;unicode-bidi:plaintext;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psrc.diff,.fpsrc.diff{color:#a3260f}
+.fpsrc{font-size:12px;margin-top:4px}
+.hsrc{font-size:11.5px;margin-top:3px}
