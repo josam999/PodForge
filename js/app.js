@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T03:56:00Z';
+window.__podforgeBuild = '2026-12-16T07:25:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -57,6 +57,27 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const esc = (v) =>
   String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* Where the sound actually comes from. The identity on screen (title, author,
+   cover) can come from the catalogue while the audio comes from anywhere the
+   feed names, so the host is shown next to it and flagged when it is not the
+   feed's own host. */
+const sourceUrl = (u) => {
+  try {
+    const x = new URL(String(u || ''), location.href);
+    if (/\/api\/audio$/.test(x.pathname) && x.searchParams.get('u')) return new URL(x.searchParams.get('u'));
+    return x;
+  } catch (e) { return null; }
+};
+const hostOf = (u) => { const x = sourceUrl(u); return x ? x.hostname.replace(/^www\./, '') : ''; };
+const audioSourceLine = (cur) => {
+  const raw = cur && (cur.src || (cur.episode && cur.episode.audio) || (cur.station && cur.station.url));
+  const now = sourceUrl(raw || audio.currentSrc || audio.src);
+  if (!now) return { text: '', diff: false };
+  const feed = sourceUrl(cur && cur.podcast && cur.podcast.feed);
+  const diff = !!(feed && feed.hostname !== now.hostname);
+  return { text: 'الصوت من ' + now.hostname.replace(/^www\./, '') + (diff ? ' · مصدر مختلف عن البودكاست' : ''), diff };
+};
 
 const safeHttp = (u) => {
   try {
@@ -1058,6 +1079,7 @@ async function openShow(podcast) {
     <div class="hmeta">
       <h1>${esc(podcast.title)}</h1>
       <div class="ha">${esc(podcast.author || '')}</div>
+      ${hostOf(podcast.feed) ? `<div class="hsrc">المصدر: ${esc(hostOf(podcast.feed))}</div>` : ''}
       <div class="show-actions">
         <button class="pill ${subscribed ? 'ghost' : 'solid'}" id="subBtn">${subscribed ? 'مشترك ✓' : 'اشترك'}</button>
       </div>
@@ -1566,6 +1588,13 @@ function syncPlayerHeight() {
 function setPlayerMeta({ title, sub, art }) {
   $('#pTitle').textContent = title || '—';
   $('#pSub').textContent = sub || '';
+  const srcEl = $('#pSrc');
+  if (srcEl) {
+    const line = audioSourceLine(state.current);
+    srcEl.textContent = line.text;
+    srcEl.hidden = !line.text;
+    srcEl.classList.toggle('diff', line.diff);
+  }
   const img = $('#pArt');
   const src = safeHttp(art);
   if (src) {
@@ -1757,6 +1786,7 @@ async function playEpisode(ep, podcast) {
   state.current = {
     kind: 'episode',
     id,
+    src,
     title: ep.title,
     sub: (podcast && podcast.title) || ep.podcastTitle || '',
     art: (podcast && podcast.art) || ep.image || '',
@@ -1791,7 +1821,7 @@ function playStation(st) {
     return;
   }
   if (src.startsWith('http://')) src = `${WORKER}/api/audio?u=${encodeURIComponent(src)}`;
-  state.current = { kind: 'station', id: st.id, title: st.title, sub: [st.country, ...(st.tags || [])].join(' · '), art: st.art, station: st, live: true };
+  state.current = { kind: 'station', id: st.id, src, title: st.title, sub: [st.country, ...(st.tags || [])].join(' · '), art: st.art, station: st, live: true };
   audio.src = src;
   audio.playbackRate = 1;
   setPlayerMeta(state.current);
@@ -2022,6 +2052,7 @@ function queueNext() {
   state.current = {
     ...state.current,
     id: ep.id,
+    src,
     title: ep.title,
     episode: ep,
     art: (state.show && state.show.art) || state.current.art,
@@ -2915,6 +2946,9 @@ function openFullPlayer() {
   syncVolumeRow();
   fpDim.hidden = false;
   fullPlayer.hidden = false;
+  /* the first sync above runs while the panel is still hidden and returns
+     early, so the panel is filled once more now that it can be */
+  syncFullPlayer();
   fullPlayer.style.transform = '';
   fullPlayer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
@@ -3232,6 +3266,13 @@ function syncFullPlayer() {
   const c = state.current;
   $('#fpTitle').textContent = c.title || '—';
   $('#fpShow').textContent = c.sub || '—';
+  const fsrc = $('#fpSrc');
+  if (fsrc) {
+    const line = audioSourceLine(c);
+    fsrc.textContent = line.text;
+    fsrc.hidden = !line.text;
+    fsrc.classList.toggle('diff', line.diff);
+  }
   $('#fpFrom').textContent = c.live ? 'بث مباشر' : (c.sub ? 'بيتشغل من ' + c.sub : 'PodForge');
   const art = safeHttp(c.art);
   const cover = $('#fpCover');
