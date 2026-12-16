@@ -1,7 +1,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T12:40:00Z';
+window.__podforgeBuild = '2026-12-16T12:55:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2422,9 +2422,14 @@ async function downloadEpisode(ep, podcast) {
     updatePlayer();
     if (state.view === 'show') renderEpisodes();
   } catch (err) {
-    toast('التحميل فشل. جرّب تاني.');
+    toast(err && err.tooBig ? 'الحلقة دي أكبر من اللي ينفع يتخزن على الموبايل' : 'التحميل فشل. جرّب تاني.');
   }
 }
+
+/* A download is a file this app promises to keep on the phone, so it has a
+   ceiling. Without one, a two-gigabyte episode is pulled into memory first and
+   the tab dies instead of saying no. */
+const MAX_DOWNLOAD = 200 * 1024 * 1024;
 
 async function fetchAudio(url, onProgress) {
   const tryFetch = async (target) => {
@@ -2439,8 +2444,18 @@ async function fetchAudio(url, onProgress) {
     res = await tryFetch(`${WORKER}/api/audio?u=${encodeURIComponent(url)}`);
   }
   const total = Number(res.headers.get('Content-Length') || 0);
+  if (total > MAX_DOWNLOAD) {
+    const big = new Error('too big');
+    big.tooBig = true;
+    throw big;
+  }
   if (!res.body || !res.body.getReader) {
     const blob = await res.blob();
+    if (blob.size > MAX_DOWNLOAD) {
+      const big = new Error('too big');
+      big.tooBig = true;
+      throw big;
+    }
     return { blob };
   }
   const reader = res.body.getReader();
@@ -2450,8 +2465,14 @@ async function fetchAudio(url, onProgress) {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
     got += value.length;
+    if (got > MAX_DOWNLOAD) {
+      try { await reader.cancel(); } catch (e) { /* nothing left to cancel */ }
+      const big = new Error('too big');
+      big.tooBig = true;
+      throw big;
+    }
+    chunks.push(value);
     if (total) {
       const pct = Math.round((got / total) * 100);
       if (pct >= lastPct + 10) {
