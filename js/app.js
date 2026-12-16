@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T15:50:00Z';
+window.__podforgeBuild = '2026-12-16T16:05:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -730,7 +730,7 @@ async function loadAllPage() {
       renderPodcastGrid(fresh, frag);
       while (frag.firstChild) grid.appendChild(frag.firstChild);
       const wrap = document.getElementById('allWrap');
-      if (wrap) { wrap.dataset.ready = '1'; if (!document.getElementById('q').value.trim()) wrap.hidden = false; }
+      if (wrap) { wrap.dataset.ready = '1'; discoverRows(); }
     }
     const total = Number(data.total) || 0;
     if (!items.length || (total && allList.offset >= total)) {
@@ -785,23 +785,27 @@ function renderArabicRow() {
   if (!grid) return;
   const rows = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc)).slice(0, 18);
   if (!rows.length) {
-    $('#arWrap').hidden = true;
+    delete $('#arWrap').dataset.ready;
+    discoverRows();
     return;
   }
-  $('#arWrap').hidden = false;
+  $('#arWrap').dataset.ready = '1';
   renderPodcastGrid(rows, grid);
+  discoverRows();
 }
 
 function renderContinue() {
   const last = readJson(K.last, null);
   const wrap = $('#continueWrap');
   if (!last || !last.id) {
+    delete wrap.dataset.ready;
     wrap.hidden = true;
     return;
   }
+  wrap.dataset.ready = '1';
   const prog = state.progress[last.id];
   const at = prog && prog.t > 5 ? prog.t : 0;
-  wrap.hidden = false;
+  wrap.hidden = !!($('#q') && normAr($('#q').value || ''));
   const card = $('#continueCard');
   card.innerHTML = `
     <button class="ep" type="button" id="continueBtn">
@@ -853,46 +857,38 @@ function onSearch() {
   }, 320);
 }
 
-/* Everything that sits above the results in the discover view has to stand
-   down while a search is showing, or the results land thousands of pixels down
-   the page and a person sees the catalogue instead of their search. The
-   catalogue row is one of those: it is tall, it loads on its own, and leaving it
-   in place is what made search look broken. */
-function discoverRowsForSearch(searching) {
-  const top = $('#topWrap');
-  const ar = $('#arWrap');
-  const all = $('#allWrap');
-  const latest = $('#latestWrap');
-  if (searching) {
-    if (top) top.hidden = true;
-    if (ar) ar.hidden = true;
-    if (all) all.hidden = true;
-    if (latest) latest.hidden = true;
-    return;
-  }
-  if (top) top.hidden = false;
-  if (ar) ar.hidden = state.catalog.filter((p) => ARABIC_COUNTRIES.includes(p.cc)).length === 0;
-  /* the catalogue row comes back only if it had ever loaded */
-  if (all) all.hidden = !all.dataset.ready;
-  if (latest) latest.hidden = !latest.dataset.ready;
+/* One place decides which discover row is visible, because every row that sits
+   above the results has to stand down while a search is showing: a row that
+   reappears behind them pushes the results thousands of pixels down the page,
+   and that is exactly what made search look broken. A row that comes back comes
+   back only if it has content, so nothing flashes up empty. */
+function discoverRows() {
+  const q = ($('#q') && $('#q').value || '').trim();
+  const searching = !!normAr(q);
+  const set = (id, want) => { const el = document.getElementById(id); if (el) el.hidden = !want; };
+  const loaded = (id) => { const el = document.getElementById(id); return !!(el && el.dataset.ready); };
+  set('topWrap', !searching);
+  set('arWrap', !searching && state.catalog.some((p) => ARABIC_COUNTRIES.includes(p.cc)));
+  set('allWrap', !searching && loaded('allWrap'));
+  set('latestWrap', !searching && loaded('latestWrap'));
+  set('continueWrap', !searching && loaded('continueWrap'));
+  set('chipsWrap', !searching);
+  set('resultsWrap', searching);
+  if (!searching) set('resultsMoreWrap', false);
 }
 
 async function runSearch(q) {
   const seq = ++searchSeq;
   if (!q) {
-    $('#resultsWrap').hidden = true;
     $('#resultsMoreWrap').hidden = true;
-    discoverRowsForSearch(false);
-    $('#chipsWrap').hidden = false;
     renderContinue();
+    discoverRows();
     return;
   }
   /* A query with no word in it (one letter, or letters that fold to one) has
      nothing to match: say so and do not spend a provider call on it. */
   if (!normAr(q).split(' ').some((t) => t.length >= 2)) {
-    discoverRowsForSearch(true);
-    $('#chipsWrap').hidden = true;
-    $('#continueWrap').hidden = true;
+    discoverRows();
     $('#resultsMoreWrap').hidden = true;
     $('#resultsWrap').hidden = false;
     $('#resultsTitle').textContent = `نتايج «${shortQ(q)}»`;
@@ -906,10 +902,8 @@ async function runSearch(q) {
   }
   if (searchCtrl) searchCtrl.abort();
   searchCtrl = new AbortController();
-  discoverRowsForSearch(true);
+  discoverRows();
   $('#resultsMoreWrap').hidden = true;
-  $('#chipsWrap').hidden = true;
-  $('#continueWrap').hidden = true;
   $('#resultsWrap').hidden = false;
   $('#resultsEmpty').hidden = true;
   $('#resultsTitle').textContent = `نتايج «${shortQ(q)}»`;
