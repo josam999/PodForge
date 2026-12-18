@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-18T17:59:00Z';
+window.__podforgeBuild = '2026-12-18T18:08:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -229,6 +229,10 @@ const state = {
   podcasts: [],
   show: null,
   episodes: [],
+  /* what next/previous walk through: the episode list of the show that is
+     playing, which is not always the show whose page is open */
+  queue: [],
+  queueShow: null,
   epAsc: false,
   radio: [],
   favs: readJson(K.favs, []) || [],
@@ -1268,6 +1272,10 @@ async function openShow(podcast, opts = {}) {
     if (!feed) throw new Error('no feed');
     const data = await api('/api/feed', { u: feed });
     state.episodes = (data.episodes || []).map((e) => ({ ...e, podcastTitle: podcast.title }));
+    if (state.current && state.current.kind === 'episode' && state.episodes.some((e) => e.id === state.current.id)) {
+      state.queue = state.episodes.slice();
+      state.queueShow = String(podcast.id || '');
+    }
     if (!podcast.art && data.image) podcast.art = data.image;
     if (data.description && !podcast.description) podcast.description = data.description;
     if (podcast.description) {
@@ -2059,6 +2067,41 @@ async function playEpisode(ep, podcast) {
   state.wantPlaying = true;
   safePlay();
   updatePlayer();
+  queueFor(podcast, ep);
+}
+
+/* Next and previous need the whole show, not the one episode that was tapped.
+   Playing from the strip, a download or a resume never opens the show page, so
+   the list is fetched in the background and kept beside the player. A newer
+   episode cancels the older fetch, and a failure leaves the buttons saying
+   there is nothing next instead of throwing. */
+let queueToken = 0;
+async function queueFor(podcast, ep) {
+  if (!ep) return;
+  const key = String((podcast && podcast.id) || ep.podcastTitle || '');
+  if (state.queueShow === key && (state.queue || []).some((e) => e.id === ep.id)) return;
+  if ((state.episodes || []).some((e) => e.id === ep.id)) {
+    state.queue = state.episodes.slice();
+    state.queueShow = key;
+    return;
+  }
+  if (!podcast || (!podcast.feed && !podcast.id)) return;
+  const token = ++queueToken;
+  try {
+    let feed = podcast.feed;
+    if (!feed && podcast.id) {
+      const lk = await api('/api/lookup', { id: podcast.id, cc: podcast.cc || 'us' });
+      if (lk.item && lk.item.feed) {
+        feed = lk.item.feed;
+        podcast.feed = feed;
+      }
+    }
+    if (!feed) return;
+    const data = await api('/api/feed', { u: feed });
+    if (token !== queueToken) return;   /* another episode took over meanwhile */
+    state.queue = (data.episodes || []).map((e) => ({ ...e, podcastTitle: podcast.title }));
+    state.queueShow = key;
+  } catch (e) { /* offline: the buttons fall back to saying there is nothing next */ }
 }
 
 /* ---- stations that will not open -----------------------------------------
@@ -2392,20 +2435,32 @@ function stationStep(dir) {
   toast(`${next.title} · ${dir > 0 ? 'اللي بعدها' : 'اللي قبلها'}`);
 }
 
+function episodeQueue() {
+  const q = state.queue && state.queue.length ? state.queue : (state.episodes || []);
+  return q.slice().sort((a, b) => {
+    const da = Date.parse(a.date || 0) || 0;
+    const db = Date.parse(b.date || 0) || 0;
+    return state.epAsc ? da - db : db - da;
+  });
+}
 function playNext() {
   if (state.current && state.current.kind === 'station') { stationStep(1); return; }
   if (!state.current || state.current.kind !== 'episode') { toast('مفيش حاجة شغالة'); return; }
-  const list = state.episodes || [];
+  const list = episodeQueue();
   const i = list.findIndex((e) => e.id === state.current.id);
-  if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], state.show);
+  const show = state.current.podcast || state.show;
+  if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], show);
+  else if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); }
   else toast('دي آخر حلقة في البودكاست');
 }
 function playPrev() {
   if (state.current && state.current.kind === 'station') { stationStep(-1); return; }
   if (!state.current || state.current.kind !== 'episode') { toast('مفيش حاجة شغالة'); return; }
-  const list = state.episodes || [];
+  const list = episodeQueue();
   const i = list.findIndex((e) => e.id === state.current.id);
-  if (i > 0) playEpisode(list[i - 1], state.show);
+  const show = state.current.podcast || state.show;
+  if (i > 0) playEpisode(list[i - 1], show);
+  else if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); }
   else toast('دي أول حلقة في البودكاست');
 }
 
