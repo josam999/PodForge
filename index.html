@@ -18,8 +18,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PodForge">
-<meta name="podforge-build" content="2026-12-18T18:29:00Z">
-<link rel="stylesheet" href="css/app.css?v=2026-12-18T18:29:00Z">
+<meta name="podforge-build" content="2026-12-18T18:50:00Z">
+<link rel="stylesheet" href="css/app.css?v=2026-12-18T18:50:00Z">
 </head>
 <body>
 
@@ -457,29 +457,6 @@
 
 <audio id="audio" preload="none" playsinline></audio>
 
-<!-- Old web engines: say what is wrong instead of leaving a blank page.
-     Everything in here is ES5, so it runs even where app.js cannot parse. -->
-<script>
-(function () {
-  function engineOk() {
-    try { new Function('return (async function(){ await 0 })'); } catch (e) { return false; }
-    try { new Function('return /\\p{L}/u'); } catch (e) { return false; }
-    return true;
-  }
-  if (engineOk()) return;
-  var box = document.createElement('div');
-  box.id = 'oldEngine';
-  box.setAttribute('dir', 'rtl');
-  box.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;'
-    + 'background:#ffffff;color:#14161c;overflow:auto;padding:28px 22px;line-height:1.75;'
-    + 'font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif');
-  box.innerHTML = '<h1 style="font-size:19px;margin:0 0 10px;font-weight:700">متصفح الجهاز قديم</h1>'
-    + '<p style="margin:0 0 16px;font-size:15px">التطبيق محتاج متصفح أحدث عشان يشتغل. حدّث تطبيق «Android System WebView» من Google Play، وبعدها افتح التطبيق تاني.</p>'
-    + '<p dir="ltr" style="margin:0;font-size:13px;color:#5a6070">This phone&rsquo;s web engine is too old to run PodForge. Update Android System WebView from Google Play, then open the app again.</p>';
-  document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(box); });
-})();
-</script>
-
-<script src="js/app.js?v=2026-12-18T20:41:00Z"></script>
+<script src="js/app.js?v=2026-12-18T18:50:00Z"></script>
 </body>
 </html>
