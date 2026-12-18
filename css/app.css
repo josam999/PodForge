@@ -136,7 +136,7 @@ main{padding:var(--sp-6) var(--sp-16) 0;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--sp-14);min-width:0}
 .card,.rcard{min-width:0;overflow:hidden}
 .card{background:var(--card);border-radius:var(--r);padding:var(--sp-h9);box-shadow:var(--shadow-sm);
-  border:1px solid rgba(221,230,244,.9);text-align:start;transition:transform .16s ease, box-shadow .16s ease}
+  border:1px solid rgba(221,230,244,.9);text-align:start;transition:transform .16s ease}
 .card:active{transform:scale(.976)}
 .card .art{
   position:relative;aspect-ratio:1/1;border-radius:13px;overflow:hidden;background:var(--blue50);
@@ -300,9 +300,13 @@ main{padding:var(--sp-6) var(--sp-16) 0;min-width:0}
 body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h, 150px) + 12px)}
 
 /* skeleton */
-.sk{background:linear-gradient(100deg,#eef3fb 30%,#f7faff 50%,#eef3fb 70%);background-size:200% 100%;
-  animation:sh 1.2s infinite linear;border-radius:13px}
-@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
+.sk{position:relative;overflow:hidden;background:#eef3fb;border-radius:13px}
+.sk::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 30%,#f7faff 50%,rgba(255,255,255,0) 70%);
+  transform:translateX(100%);animation:sh 1.2s infinite linear;
+}
+@keyframes sh{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
 
 @media (min-width:720px){
   .grid{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}
@@ -648,10 +652,13 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .player .ptitle{font-size:13px;font-weight:800;color:var(--blue900);line-height:1.25;white-space:normal;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .player .psub{font-size:10.5px;color:var(--ink3);margin-top:var(--sp-h1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pdisc-box{position:relative;flex:0 0 auto;width:56px;height:56px}
-.pdisc{width:100%;height:100%;border-radius:50%;flex:0 0 auto;position:relative;
-  background:#0b1b33;
-  box-shadow:0 8px 18px rgba(8,32,63,.24);will-change:transform}
+/* The box holds the disc and never moves; the disc is the only thing that turns,
+   and it is a circle with its artwork clipped to it, so no corner can swing out
+   and the shadow stays where it is. */
+.pdisc-box{position:relative;flex:0 0 auto;width:56px;height:56px;border-radius:50%;
+  box-shadow:0 8px 18px rgba(8,32,63,.24)}
+.pdisc{width:100%;height:100%;border-radius:50%;overflow:hidden;flex:0 0 auto;position:relative;
+  background:#0b1b33;box-shadow:none;will-change:transform}
 .pdisc img{position:absolute;inset:17%;width:66%;height:66%;border-radius:50%;object-fit:cover;display:block}
 .pdisc-fallback{position:absolute;inset:17%;border-radius:50%;display:none;place-items:center;
   background:var(--blue50);color:var(--blue400)}
@@ -706,11 +713,17 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   touch-action:none;cursor:grab;padding:var(--sp-2) 0}
 .fp-disc-wrap:active{cursor:grabbing}
 .fp-disc-turn{height:100%;display:grid;place-items:center;will-change:transform;pointer-events:none}
+/* the shadow belongs to the body, not to the disc: it is a static circle behind
+   the vinyl, so the turn and the scrub rotate artwork only */
+.fp-disc-wrap::before{
+  content:'';position:absolute;left:50%;top:50%;width:min(56vw,240px);height:min(56vw,240px);
+  transform:translate(-50%,-50%);border-radius:50%;
+  box-shadow:0 18px 40px rgba(8,32,63,.26);pointer-events:none;
+}
 .fp-disc-wrap .vinyl{pointer-events:auto;height:100%;width:auto;aspect-ratio:1/1;max-width:min(56vw,240px);max-height:min(56vw,240px);
-  box-shadow:0 18px 40px rgba(8,32,63,.26);
-  transition:transform .12s ease-out, box-shadow .12s ease-out}
-.fp-disc-wrap.pressed .vinyl{transform:scale(.96);
-  box-shadow:0 8px 18px rgba(8,32,63,.32)}
+  box-shadow:none;
+  transition:transform .12s ease-out}
+.fp-disc-wrap.pressed .vinyl{transform:scale(.96)}
 .fp-titles{text-align:center;padding:0 var(--sp-4)}
 .fp-titles h1{font-size:14.5px;line-height:1.24}
 .fp-seek{padding:0 var(--sp-2)}
@@ -777,7 +790,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
    only touches the active state that already existed. */
 @media (prefers-reduced-motion: reduce){
   .view{animation:none}
-  .sk{animation:none;background:#eef3fb}
+  .sk::after{animation:none}
 }
 
 /* ---------------- the spacing scale ----------------
@@ -934,14 +947,20 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 }
 .rhero .rplay:active{transform:scale(.94)}
 
-.dot{width:7px;height:7px;border-radius:50%;background:#ff4d4d;flex:none;
-  box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:livePulse 2s ease-out infinite}
-@keyframes livePulse{
-  0%{transform:scale(.9);opacity:.9;box-shadow:0 0 0 0 rgba(255,77,77,.55)}
-  70%{transform:scale(1);opacity:1;box-shadow:0 0 0 7px rgba(255,77,77,0)}
-  100%{transform:scale(.9);opacity:.9;box-shadow:0 0 0 0 rgba(255,77,77,0)}
+/* the pulse is a ring that grows and fades on a pseudo-element: transform and
+   opacity only, so a radio grid of forty tiles never repaints a shadow */
+.dot{width:7px;height:7px;border-radius:50%;background:#ff4d4d;flex:none;position:relative}
+.dot::after{
+  content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,77,77,.55);
+  transform:scale(1);opacity:.55;will-change:transform,opacity;
+  animation:liveRing 2s ease-out infinite;
 }
-@media (prefers-reduced-motion: reduce){ .dot{animation:none} }
+@keyframes liveRing{
+  0%{transform:scale(1);opacity:.55}
+  70%{transform:scale(2.4);opacity:0}
+  100%{transform:scale(2.4);opacity:0}
+}
+@media (prefers-reduced-motion: reduce){ .dot::after{animation:none;opacity:0} }
 
 .rst{padding-bottom:var(--sp-4)}
 .scard{
@@ -963,7 +982,7 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .rhero .rlogo{color:#fff}
 .scard .tlogo .ini{display:block}
 .scard .tlogo .dot{position:absolute;inset-block-start:6px;inset-inline-end:6px;
-  box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 0 rgba(255,77,77,.6)}
+  box-shadow:0 0 0 2px rgba(8,32,63,.35)}
 .scard .tname{font-size:12.5px;font-weight:700;line-height:1.35;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .scard .ttags{font-size:10.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1066,10 +1085,10 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .player.ipod .ptimes span+span::before{content:' / '}
 .player.ipod .pprog{position:absolute;left:12px;right:12px;bottom:5px;margin:0}
 
-.player.ipod .pdisc-box{width:40px;height:40px;flex:0 0 auto}
+.player.ipod .pdisc-box{width:40px;height:40px;flex:0 0 auto;box-shadow:none}
 .player.ipod .p-arc{display:none}
-.player.ipod .pdisc{width:40px;height:40px;border-radius:10px;box-shadow:none;background:rgba(255,255,255,.14)}
-.player.ipod .pdisc img{border-radius:10px}
+.player.ipod .pdisc{width:40px;height:40px;border-radius:50%;overflow:hidden;box-shadow:none;background:rgba(255,255,255,.14)}
+.player.ipod .pdisc img{border-radius:50%}
 .player.ipod .pdisc-fallback{background:transparent;color:#cfe0f7}
 .player.ipod .pdisc-hole{display:none}
 .player.ipod .ptitle{color:#fff;font-size:12.5px}
@@ -1099,6 +1118,7 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .fullplayer.ipod .fp-actions[hidden]{display:none!important}
 .fullplayer.ipod .fp-disc-wrap{flex:0 0 auto;height:150px;padding:0;margin-top:6px}
 .fullplayer.ipod .fp-disc-wrap .vinyl{height:150px;width:150px;max-width:none;max-height:none}
+.fullplayer.ipod .fp-disc-wrap::before{width:150px;height:150px}
 .fullplayer.ipod .fp-grab{display:none}
 .fullplayer.ipod .fp-titles h1{font-size:15px}
 .fullplayer.ipod .fp-seek{padding-top:4px}
