@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-16T19:05:00Z';
+window.__podforgeBuild = '2026-12-18T17:50:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -3292,6 +3292,106 @@ try {
   document.documentElement.dataset.ready = '1';
 })();
 
+/* ---------------- the click wheel ----------------
+   One thumb target that both clicks and scrolls, the way the original did it:
+   the four positions are buttons, the middle is select, and dragging around the
+   ring scrubs the episode. Everything it drives is an existing button, so the
+   wheel cannot drift out of step with the player. */
+(function wireWheel() {
+  const wheel = document.getElementById('fpWheel');
+  if (!wheel) return;
+  const ring = document.getElementById('fpWheelRing');
+  const hub = document.getElementById('fpHub');
+  const glyph = document.getElementById('fpWheelPlay');
+  const playBtn = document.getElementById('fpPlayIcon');
+
+  /* the wheel's play/pause face follows the player's own icon */
+  const mirror = () => { const now = document.getElementById('fpPlayIcon'); if (now && glyph) glyph.innerHTML = now.outerHTML; };
+  if (playBtn && playBtn.parentNode) {
+    new MutationObserver(mirror).observe(playBtn.parentNode, { childList: true });
+    mirror();
+  }
+
+  const drive = (wheelId, targetId) => {
+    const a = document.getElementById(wheelId);
+    if (!a) return;
+    a.addEventListener('click', (ev) => { ev.stopPropagation(); const t = document.getElementById(targetId); if (t) t.click(); });
+  };
+  drive('fpWheelMenu', 'fpClose');
+  drive('fpWheelPrev', 'fpPrev');
+  drive('fpWheelNext', 'fpNext');
+  drive('fpWheelPlayBtn', 'fpPlay');
+
+  /* select opens the three things that no longer have a button of their own */
+  if (hub) hub.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const pressed = (id) => (document.getElementById(id) || {}).getAttribute && document.getElementById(id).getAttribute('aria-pressed') === 'true';
+    openSheet('اختيار', [
+      ['تكرار الحلقة', pressed('fpRepeat'), () => document.getElementById('fpRepeat').click()],
+      ['التشغيل التلقائي', pressed('fpAuto'), () => document.getElementById('fpAuto').click()],
+      ['اشترك في البودكاست', pressed('fpSubscribe'), () => document.getElementById('fpSubscribe').click()],
+    ]);
+  });
+
+  /* dragging the ring scrubs: a step every ten degrees or so */
+  const angleAt = (ev) => {
+    const r = wheel.getBoundingClientRect();
+    return Math.atan2(ev.clientY - (r.top + r.height / 2), ev.clientX - (r.left + r.width / 2));
+  };
+  let drag = null;
+  ring.addEventListener('pointerdown', (ev) => {
+    if (!state.current || state.current.live) return;
+    try { ring.setPointerCapture(ev.pointerId); } catch (e) { /* older browser */ }
+    drag = { a: angleAt(ev), acc: 0 };
+  });
+  ring.addEventListener('pointermove', (ev) => {
+    if (!drag || !state.current) return;
+    let d = angleAt(ev) - drag.a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    drag.a = angleAt(ev);
+    drag.acc += d;
+    if (Math.abs(drag.acc) < 0.16) return;
+    const dir = Math.sign(drag.acc);
+    drag.acc = 0;
+    const dur = audio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    audio.currentTime = Math.max(0, Math.min(dur - 0.25, audio.currentTime + dir * 5));
+    syncFullPlayer();
+    updatePlayer();
+  });
+  const endDrag = () => { drag = null; };
+  ring.addEventListener('pointerup', endDrag);
+  ring.addEventListener('pointercancel', endDrag);
+
+  /* the two pills carry the numbers, and follow the player's own labels */
+  const speedPill = document.getElementById('fpSpeedPill');
+  const speedLbl = document.getElementById('fpSpeedLbl');
+  if (speedPill && speedLbl) {
+    const paint = () => {
+      const m = /([0-9.]+)\s*×/.exec(speedLbl.textContent || '');
+      speedPill.textContent = (m ? m[1] : String(state.speed || 1)) + '×';
+      /* the pill carries the number, so the label under it is just the word */
+      if (speedLbl.textContent !== 'السرعة') speedLbl.textContent = 'السرعة';
+    };
+    new MutationObserver(paint).observe(speedLbl, { childList: true, characterData: true, subtree: true });
+    paint();
+  }
+  const timerPill = document.getElementById('fpTimerPill');
+  const timerBtn = document.getElementById('fpTimer');
+  const barSleep = document.getElementById('pSleep');
+  const paintTimer = () => {
+    if (!timerPill) return;
+    const on = !!(state.sleepUntil || state.sleepEndOfEp);
+    timerPill.textContent = state.sleepEndOfEp ? 'آخر' : (on ? String(Math.max(1, Math.round((state.sleepUntil - Date.now()) / 60000))) : '٣٠');
+    if (timerBtn) timerBtn.classList.toggle('on', on);
+  };
+  if (barSleep) {
+    new MutationObserver(paintTimer).observe(barSleep, { childList: true, characterData: true, subtree: true, attributes: true });
+    paintTimer();
+  }
+})();
+
 /* Test hook: the end-to-end gate drives the app through these. */
 window.__podforge = { state, searchCatalog, downloadEpisode, playEpisode, openShow };
 
@@ -3342,7 +3442,7 @@ fpDim.addEventListener('click', closeFullPlayer);
    vertical drag that started outside the disc, so a scrub can never close it. */
 let drawerDrag = null;
 fullPlayer.addEventListener('pointerdown', (ev) => {
-  if (ev.target.closest('#fpDiscWrap')) return;
+  if (ev.target.closest('#fpDiscWrap, #fpWheel, .iw-pills')) return;
   drawerDrag = { id: ev.pointerId, y0: ev.clientY, axis: null };
 });
 fullPlayer.addEventListener('pointermove', (ev) => {
