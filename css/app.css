@@ -78,8 +78,14 @@ h1,h2,h3{margin:0;font-weight:700}
   display:flex;align-items:center;justify-content:space-between;gap:var(--sp-10);
   /* the notch and the status bar: an installed web app draws under them */
   padding:calc(var(--sp-14) + env(safe-area-inset-top,0px)) var(--sp-16) var(--sp-8);
-  background:rgba(244,247,252,.94);
-  backdrop-filter:blur(12px);
+  /* matte glass: translucent white, one filter on the bar and nothing else, so
+     the page shows faintly behind it and a weak phone paints it once */
+  background:rgba(255,255,255,.46);
+  -webkit-backdrop-filter:saturate(140%) blur(14px);
+  backdrop-filter:saturate(140%) blur(14px);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))){
+  .top{background:#f4f7fc}
 }
 .brand{display:flex;align-items:center;gap:var(--sp-h9)}
 .logo{
@@ -102,7 +108,8 @@ h1,h2,h3{margin:0;font-weight:700}
 
 /* search */
 .searchwrap{padding:var(--sp-4) var(--sp-16) var(--sp-10);position:sticky;top:56px;z-index:29;
-  background:linear-gradient(180deg,rgba(244,247,252,.95),rgba(244,247,252,.72));backdrop-filter:blur(10px)}
+  /* no second filter: the bar above is the only frosted surface */
+  background:linear-gradient(180deg,rgba(244,247,252,.88),rgba(244,247,252,.62))}
 .searchbar{
   display:flex;align-items:center;gap:var(--sp-h9);background:#fff;border:1px solid var(--line);
   border-radius:15px;padding:var(--sp-h11) var(--sp-h13);box-shadow:var(--shadow-sm);
@@ -491,9 +498,9 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .chipbtn.on{background:var(--blue600);color:#fff;border-color:rgba(8,32,63,.55)}
 
 .top{
-  background:rgba(244,247,252,.94);
-  -webkit-backdrop-filter:var(--glass-blur);
-  backdrop-filter:var(--glass-blur);
+  background:rgba(255,255,255,.46);
+  -webkit-backdrop-filter:saturate(140%) blur(14px);
+  backdrop-filter:saturate(140%) blur(14px);
   border-bottom:1px solid rgba(16,40,80,.08);
 }
 .searchbar{
@@ -1156,8 +1163,12 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   box-shadow:inset 0 32px 28px -24px rgba(16,40,80,.15);
 }
 .iw-ring{position:absolute;inset:0;border-radius:50%}
-.iw-pos{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:8px;
-  color:var(--blue900);display:grid;place-items:center;line-height:1}
+/* 45px targets: the glyph is 17px, and a thumb that lands a few pixels off an
+   arrow still gets the arrow instead of the ring underneath it */
+.iw-pos{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:14px;
+  color:var(--blue900);display:grid;place-items:center;line-height:1;
+  border-radius:50%;transition:transform .12s ease-out}
+.iw-pos:active{transform:translate(-50%,-50%) scale(.9)}
 .iw-pos svg{width:17px;height:17px;fill:currentColor;display:block}
 .iw-menu{top:15%;left:50%;font:800 11px/1 "Noto Sans Arabic",system-ui;letter-spacing:.08em;color:var(--blue900)}
 .iw-prev{top:50%;left:12%}
@@ -1222,6 +1233,7 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 }
 
 /* fields: a well cut into the page, no glass, no blur */
+.searchbar{background:rgba(255,255,255,.78)}
 .searchbar,.field input{
   background:var(--depth-fill);
   border:1px solid var(--depth-edge);
