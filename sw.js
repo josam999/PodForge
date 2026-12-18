@@ -16,7 +16,7 @@ const INTEGRITY = {
   '/PodForge/': '5e28d77f840f28515ce1df6677ca8be9bad1d453b17bde1ba9003f9d9a4f3035',
   '/PodForge/index.html': '5e28d77f840f28515ce1df6677ca8be9bad1d453b17bde1ba9003f9d9a4f3035',
   '/PodForge/js/app.js?v=2026-12-18T18:50:00Z': 'ee5f876e4196148da42899289e38477a4e915e81c5ce7097f82398fcf05f6213',
-  '/PodForge/css/app.css?v=2026-12-18T18:50:00Z': 'af77b643ae9ac9cd817ae74641739be509e7a6001064e99d7d45fe11150f1c62',
+  '/PodForge/css/app.css?v=2026-12-18T18:50:00Z': '4c2e8f29dfe18ea811729bb8c9fc32bb40626ade0a73a1149b4fd6812d1e1d12',
 };
 
 async function digest(buf) {
