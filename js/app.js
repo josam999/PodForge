@@ -48,7 +48,7 @@ async function checkBuild() {
     // minute to serve it. So one reload per build per 45s, at most three tries:
     // a phone that comes back too early simply tries again on the next visit.
     let rec = {};
-    try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}') || {}; } catch { rec = {}; }
+    try { rec = JSON.parse(sessionStorage.getItem('podforge.reloadFor') || '{}') || {}; } catch (err) { rec = {}; }
     const sameBuild = rec.build === data.build;
     if (sameBuild && Date.now() - (rec.at || 0) < 45000) return;
     const tries = sameBuild ? (rec.tries || 0) : 0;
@@ -56,7 +56,7 @@ async function checkBuild() {
     sessionStorage.setItem('podforge.reloadFor', JSON.stringify({ build: data.build, at: Date.now(), tries: tries + 1 }));
     sessionStorage.setItem('podforge.reloads', String((Number(sessionStorage.getItem('podforge.reloads')) || 0) + 1));
     location.reload();
-  } catch { /* offline: keep running what we have */ }
+  } catch (err) { /* offline: keep running what we have */ }
 }
 window.__pfCheckBuild = checkBuild;
 window.addEventListener('load', checkBuild);
@@ -106,7 +106,7 @@ const safeHttp = (u) => {
   try {
     const url = new URL(String(u || ''), location.href);
     return /^https?:$/.test(url.protocol) ? url.toString() : '';
-  } catch {
+  } catch (err) {
     return '';
   }
 };
@@ -143,7 +143,7 @@ const fmtDate = (iso) => {
   if (!Number.isFinite(t)) return '';
   try {
     return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(t));
-  } catch {
+  } catch (err) {
     return new Date(t).toISOString().slice(0, 10);
   }
 };
@@ -158,14 +158,14 @@ const readJson = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
-  } catch {
+  } catch (err) {
     return fallback;
   }
 };
 const writeJson = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
+  } catch (err) {
     /* storage full or blocked */
   }
 };
@@ -298,7 +298,7 @@ function safePlay(onRefused) {
       || /gesture|autoplay|allow/i.test(String(err && err.message));
     state.wantPlaying = false;
     if (typeof updatePlayer === 'function') updatePlayer();
-    if (typeof syncFullPlayer === 'function') { try { syncFullPlayer(); } catch {} }
+    if (typeof syncFullPlayer === 'function') { try { syncFullPlayer(); } catch (err) {} }
     if (refused) showResume();
     else showResume('الصوت مش راضي يشتغل — دوس تشغيل أو جرّب حلقة تانية');
     if (onRefused) onRefused(err);
@@ -364,7 +364,7 @@ function go(view, opts = {}) {
     if (!state.radio.length) loadRadio();
     else if (!$('#radioGrid').children.length) renderRadio(state.radio);
   }
-  if (view !== 'radio') $('#radioGrid')?.__strip?.stop();
+  if (view !== 'radio') { const grid = $('#radioGrid'); if (grid && grid.__strip) grid.__strip.stop(); }
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
@@ -478,7 +478,7 @@ async function fillRowDescriptions(list, target) {
       const row = Array.from(target.children).find((el) => el.querySelector('.rc-title') && el.querySelector('.rc-title').textContent === p.title);
       const desc = row && row.querySelector('.rc-desc');
       if (desc) desc.textContent = p.description;
-    } catch {
+    } catch (err) {
       /* keep genre + country */
     }
   }
@@ -529,8 +529,10 @@ async function feedFillPool() {
   const artCount = new Map();
   document.querySelectorAll('#view-discover .card').forEach((c) => {
     const id = c.dataset.id;
-    const title = feedKey({ title: c.querySelector('.ct')?.textContent || '' });
-    const art = (c.querySelector('img')?.getAttribute('src') || '').replace(/\?.*$/, '');
+    const ctEl = c.querySelector('.ct');
+    const imgEl = c.querySelector('img');
+    const title = feedKey({ title: (ctEl && ctEl.textContent) || '' });
+    const art = ((imgEl && imgEl.getAttribute('src')) || '').replace(/\?.*$/, '');
     if (id) { feed.used.add(id); seen.add(id); }
     if (title) { feed.used.add(title); seen.add(title); }
     if (art) artCount.set(art, (artCount.get(art) || 0) + 1);
@@ -603,7 +605,7 @@ async function feedRemotePage() {
       if (t) feed.used.add(t);
       feed.pool.push(p);
     }
-  } catch {
+  } catch (err) {
     feed.remote.done = true;
   } finally {
     feed.remote.loading = false;
@@ -1460,7 +1462,7 @@ async function loadRadio() {
     state.radio = data.items || [];
     if (state.radio.length) writeJson(K.radio, { cc: state.radioCountry, at: Date.now(), items: state.radio });
     renderRadio(state.radio);
-  } catch {
+  } catch (err) {
     /* The station directory drops out now and then; a list he already had
        beats an empty screen. */
     const cache = readJson(K.radio, null);
@@ -1539,7 +1541,7 @@ function wireStrip(el, every = 4500) {
     const rtl = getComputedStyle(el).direction === 'rtl';
     const left = (rtl ? -1 : 1) * st.i * stepOf();
     const smooth = !instant && !reduceMotion();
-    try { el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' }); } catch { el.scrollLeft = left; }
+    try { el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' }); } catch (err) { el.scrollLeft = left; }
   };
   const stop = () => { if (st.tick) clearInterval(st.tick); st.tick = 0; };
   const start = () => {
@@ -1567,7 +1569,7 @@ function wireStrip(el, every = 4500) {
     if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
     dragging = true; moved = 0; startX = ev.clientX; startLeft = el.scrollLeft;
     el.style.scrollBehavior = 'auto'; el.style.scrollSnapType = 'none';
-    el.setPointerCapture?.(ev.pointerId);
+    if (el.setPointerCapture) el.setPointerCapture(ev.pointerId);
   });
   el.addEventListener('pointermove', (ev) => {
     if (!dragging) return;
@@ -1902,7 +1904,7 @@ function syncPositionState() {
       playbackRate: audio.playbackRate || 1,
       position: pos,
     });
-  } catch {
+  } catch (err) {
     /* a browser that does not take position state must not break playback */
   }
 }
@@ -1920,7 +1922,7 @@ function reportToShell() {
         view: state.view || '',
       }));
     }
-  } catch {
+  } catch (err) {
     /* no shell: the page runs on its own */
   }
 }
@@ -1955,7 +1957,7 @@ async function randomPlay(radio) {
     }
     const pick = items[Math.floor(Math.random() * items.length)];
     await playEpisode(pick.ep, pick.show || null);
-  } catch {
+  } catch (err) {
     toast('مش قادر أبدأ حاجة عشوائية دلوقتي');
   }
 }
@@ -1974,7 +1976,7 @@ window.__pfBridge = (cmd, arg) => {
          is not enough either: anything that replays what "should" be playing
          would put the sound back on the speaker. So this is a stop. */
       state.wantPlaying = false;
-      try { audio.pause(); } catch {}
+      try { audio.pause(); } catch (err) {}
       updatePlayer();
     }
     else if (cmd === 'next') playNext();
@@ -1989,7 +1991,7 @@ window.__pfBridge = (cmd, arg) => {
     }
     reportToShell();
     return true;
-  } catch {
+  } catch (err) {
     return false;
   }
 };
@@ -1999,7 +2001,7 @@ function syncPlaybackState() {
   try {
     if (!audio.currentSrc && !audio.src) navigator.mediaSession.playbackState = 'none';
     else navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
-  } catch {
+  } catch (err) {
     /* ignore */
   }
   syncPositionState();
@@ -2027,7 +2029,7 @@ function mediaSessionFor(meta) {
       if (state.current && state.current.live) return;
       try {
         audio.currentTime = d.seekTime;
-      } catch {
+      } catch (err) {
         /* a stream that cannot seek must not throw out of the handler */
       }
     });
@@ -2035,14 +2037,14 @@ function mediaSessionFor(meta) {
     navigator.mediaSession.setActionHandler('stop', () => {
       try {
         audio.pause();
-      } catch {
+      } catch (err) {
         /* ignore */
       }
       state.wantPlaying = false;
       updatePlayer();
       syncPlaybackState();
     });
-  } catch {
+  } catch (err) {
     /* older browsers */
   }
   syncPlaybackState();
@@ -2358,7 +2360,7 @@ audio.addEventListener('ended', () => {
   if (state.sleepEndOfEp) {
     stopSleep();
     state.wantPlaying = false;
-    try { audio.pause(); } catch {}
+    try { audio.pause(); } catch (err) {}
     updatePlayer();
     toast('التايمر خلص، وقفت التشغيل');
     return;
@@ -2366,7 +2368,7 @@ audio.addEventListener('ended', () => {
   /* تكرار: the same episode starts again, on the same element, so it keeps
      working with the screen off. */
   if (state.repeat) {
-    try { audio.currentTime = 0; } catch {}
+    try { audio.currentTime = 0; } catch (err) {}
     state.wantPlaying = true;
     safePlay();
     updatePlayer();
@@ -2390,7 +2392,7 @@ audio.addEventListener('ended', () => {
   /* off: the list stops here. Pause explicitly so the element is not left in a
      half-playing state after a simulated or interrupted end. */
   state.wantPlaying = false;
-  try { audio.pause(); } catch {}
+  try { audio.pause(); } catch (err) {}
   updatePlayer();
 });
 
@@ -2671,7 +2673,7 @@ async function fetchAudio(url, onProgress) {
   let res;
   try {
     res = await tryFetch(safeHttp(url));
-  } catch {
+  } catch (err) {
     res = await tryFetch(`${WORKER}/api/audio?u=${encodeURIComponent(url)}`);
   }
   const total = Number(res.headers.get('Content-Length') || 0);
@@ -2774,7 +2776,7 @@ async function loadDownloads() {
     all.forEach((v) => {
       if (v && v.id) state.downloads[v.id] = v;
     });
-  } catch {
+  } catch (err) {
     /* private mode */
   }
 }
@@ -2898,7 +2900,7 @@ $('#installBtn').addEventListener('click', async () => {
   installEvent.prompt();
   try {
     await installEvent.userChoice;
-  } catch {
+  } catch (err) {
     /* ignore */
   }
   installEvent = null;
@@ -2939,7 +2941,7 @@ async function loadCatalog() {
       id, title, art, feed, genre, cc, niche: niche || '',
       hay: normAr(`${title} ${genre || ''} ${niche || ''}`),
     }));
-  } catch {
+  } catch (err) {
     state.catalog = [];
   }
 }
@@ -3037,7 +3039,7 @@ const LATEST_EVERY = 4500;   /* how long a card holds the stage */
 const reduceMotion = () => {
   try {
     return matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
+  } catch (err) {
     return false;
   }
 };
@@ -3080,7 +3082,7 @@ async function latestLoad(force = false) {
         writeJson(K.latest, { at: Date.now(), items: fresh });
         return fresh;
       }
-    } catch {
+    } catch (err) {
       /* fall back to the catalogue below */
     }
   }
@@ -3117,7 +3119,7 @@ async function latestLoad(force = false) {
             },
             show,
           }));
-      } catch {
+      } catch (err) {
         return null; /* one dead feed must not sink the strip */
       }
     })
@@ -3167,7 +3169,7 @@ function latestGo(n, instant) {
   const smooth = !instant && !reduceMotion();
   try {
     strip.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
-  } catch {
+  } catch (err) {
     strip.scrollLeft = left;
   }
 }
@@ -3296,7 +3298,7 @@ function latestWire() {
     startLeft = strip.scrollLeft;
     strip.style.scrollBehavior = 'auto';
     strip.style.scrollSnapType = 'none';
-    strip.setPointerCapture?.(ev.pointerId);
+    if (strip.setPointerCapture) strip.setPointerCapture(ev.pointerId);
   });
   strip.addEventListener('pointermove', (ev) => {
     if (!dragging) return;
@@ -3336,7 +3338,7 @@ async function buildLatest() {
   try {
     const items = await latestLoad();
     renderLatest(items);
-  } catch {
+  } catch (err) {
     if (strip && !strip.children.length) {
       strip.innerHTML = '<p class="empty" style="margin:0 0 4px">مش قادر أجيب أحدث الحلقات دلوقتي. اسحب لتحت أو جرّب البحث.</p>';
       wrap.hidden = false;
@@ -3355,7 +3357,7 @@ try {
     if (reduceMotion()) latestStop();
     else if (!latest.held) latestStart();
   });
-} catch {
+} catch (err) {
   /* older browsers: the media query is read at each advance instead */
 }
 
@@ -3907,7 +3909,7 @@ function volumeSettable() {
     const t = document.createElement('audio');
     t.volume = 0.4;
     return Math.abs(t.volume - 0.4) < 0.02;
-  } catch {
+  } catch (err) {
     return false;
   }
 }
@@ -3981,7 +3983,7 @@ const authHeaders = (extra = {}) => ({
 async function authCall(path, { method = 'POST', body } = {}) {
   const res = await fetch(WORKER + path, { method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
   let data = {};
-  try { data = await res.json(); } catch { /* empty */ }
+  try { data = await res.json(); } catch (err) { /* empty */ }
   if (!res.ok) {
     const err = new Error(data.error || 'http ' + res.status);
     err.code = data.error || String(res.status);
@@ -4058,7 +4060,7 @@ async function pushSubs(merge) {
     const stamp = new Date();
     localStorage.setItem('podforge.synced', stamp.toISOString());
     renderAccount();
-  } catch {
+  } catch (err) {
     /* offline: the next change retries */
   }
 }
@@ -4093,7 +4095,7 @@ function renderAccount(emailOverride) {
       : 'ليستتك محفوظة على حسابك';
     actions.innerHTML = '<button class="pill ghost" id="accLogout">خروج</button>';
     $('#accLogout').addEventListener('click', async () => {
-      try { await authCall('/api/auth/logout'); } catch { /* ignore */ }
+      try { await authCall('/api/auth/logout'); } catch (err) { /* ignore */ }
       setSession('', '');
       toast('خرجت من حسابك، ليستتك لسه على الجهاز');
     });
@@ -4126,7 +4128,7 @@ function wireEye(btnId, inputId) {
     btn.setAttribute('aria-pressed', show ? 'true' : 'false');
     btn.setAttribute('aria-label', show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر');
     input.focus();
-    try { input.setSelectionRange(start, end); } catch { /* type swap can drop the caret */ }
+    try { input.setSelectionRange(start, end); } catch (err) { /* type swap can drop the caret */ }
   });
 }
 
@@ -4259,7 +4261,7 @@ async function saveProfileName() {
     localStorage.setItem('podforge.name', out.name);
     $('#profName').value = out.name;
     toast('الاسم اتحفظ');
-  } catch {
+  } catch (err) {
     toast('مش قادر أحفظ الاسم دلوقتي');
   }
 }
@@ -4267,7 +4269,7 @@ async function saveProfileName() {
 async function clearDownloads() {
   const ids = Object.keys(state.downloads);
   for (const id of ids) {
-    try { await idbDel(id); } catch { /* already gone */ }
+    try { await idbDel(id); } catch (err) { /* already gone */ }
     delete state.downloads[id];
   }
   renderProfile();
@@ -4280,7 +4282,7 @@ async function clearDownloads() {
 $('#profSave').addEventListener('click', saveProfileName);
 $('#profSignup').addEventListener('click', () => authSheet('signup'));
 $('#profLogout').addEventListener('click', async () => {
-  try { await authCall('/api/auth/logout'); } catch { /* ignore */ }
+  try { await authCall('/api/auth/logout'); } catch (err) { /* ignore */ }
   setSession('', '');
   localStorage.removeItem('podforge.name');
   renderProfile();
