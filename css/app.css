@@ -1116,23 +1116,24 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   border:1px solid rgba(16,40,80,.17);
   background:#eaf0fa;
   box-shadow:
-    inset 0 5px 9px rgba(16,40,80,.16),
+    inset 0 9px 15px rgba(16,40,80,.15),
     inset 0 -3px 6px rgba(16,40,80,.06),
-    inset 4px 0 9px rgba(16,40,80,.06),
-    inset -4px 0 9px rgba(16,40,80,.06),
+    inset 3px 0 8px rgba(16,40,80,.05),
+    inset -3px 0 8px rgba(16,40,80,.05),
     0 8px 18px rgba(16,40,80,.10);
   touch-action:none;user-select:none;-webkit-user-select:none;
 }
 /* the rim bevel: one hairline that catches the top and falls away at the bottom */
 .ipod-wheel::before{
   content:'';position:absolute;inset:5px;border-radius:50%;pointer-events:none;
-  border:1px solid rgba(16,40,80,.09);
-  box-shadow:inset 0 2px 2px rgba(16,40,80,.10);
+  border:1px solid rgba(16,40,80,.13);
+  box-shadow:inset 0 5px 6px -2px rgba(16,40,80,.16), inset 0 -1px 2px rgba(16,40,80,.06);
 }
-/* and the shallow dish the thumb rides in */
+/* the dish is a shadow, not a circle: it fades out long before it reaches the
+   labels, so nothing crosses MENU, the arrows or the play glyph */
 .ipod-wheel::after{
-  content:'';position:absolute;inset:26px;border-radius:50%;pointer-events:none;
-  box-shadow:inset 0 3px 6px rgba(16,40,80,.10);
+  content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 32px 28px -24px rgba(16,40,80,.15);
 }
 .iw-ring{position:absolute;inset:0;border-radius:50%}
 .iw-pos{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:8px;
