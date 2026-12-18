@@ -28,17 +28,22 @@ jobs:
       # A release key lives in the repository secrets. When it is there the APK
       # is signed with it and built as release; when it is not, this falls back
       # to the debug key so a fork still builds.
+      # One release key for the whole family. PodForge used to carry its own,
+      # which made it the odd one out on the download page: a newer download
+      # could not update an older install. The old secrets are left in place,
+      # unused, rather than overwritten.
       - name: Signing key
         id: key
         env:
-          KS: ${{ secrets.PODFORGE_KEYSTORE_B64 }}
+          KS: ${{ secrets.FORGE_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then
-            printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/podforge.jks"
-            echo "have=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "have=no" >> "$GITHUB_OUTPUT"
+          set -e
+          if [ -z "$KS" ]; then
+            echo "::error::FORGE_KEYSTORE_B64 is not set: refusing to publish an unsigned or debug-signed APK"
+            exit 1
           fi
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/forge-family.jks"
+          echo "have=yes" >> "$GITHUB_OUTPUT"
 
       # The site's own files go inside the APK, so the app opens and works with
       # no network. This runs before gradle so the assets are already in place.
@@ -48,9 +53,9 @@ jobs:
       - name: Build APK
         working-directory: android
         env:
-          PODFORGE_KEYSTORE: ${{ runner.temp }}/podforge.jks
-          PODFORGE_KEYSTORE_PASSWORD: ${{ secrets.PODFORGE_KEYSTORE_PASSWORD }}
-          PODFORGE_KEY_ALIAS: ${{ secrets.PODFORGE_KEY_ALIAS }}
+          PODFORGE_KEYSTORE: ${{ runner.temp }}/forge-family.jks
+          PODFORGE_KEYSTORE_PASSWORD: ${{ secrets.FORGE_KEYSTORE_PASSWORD }}
+          PODFORGE_KEY_ALIAS: ${{ secrets.FORGE_KEY_ALIAS }}
         run: |
           set -o pipefail
           if [ "${{ steps.key.outputs.have }}" = "yes" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
