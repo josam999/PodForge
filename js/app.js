@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-18T18:13:00Z';
+window.__podforgeBuild = '2026-12-18T18:20:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -1428,6 +1428,20 @@ function renderCountries() {
     });
     wrap.appendChild(b);
   });
+}
+
+const RADIO_TTL = 30 * 60 * 1000;
+/* The radio list used to be fetched only after the radio tab was tapped, so the
+   first look at it was a screen of grey boxes. It is warmed at boot now: the
+   last list is put back immediately and refreshed in the background when it is
+   older than half an hour. */
+function warmRadio() {
+  const cache = readJson(K.radio, null);
+  if (cache && Array.isArray(cache.items) && cache.items.length && cache.cc === state.radioCountry) {
+    state.radio = cache.items;
+  }
+  if (cache && Date.now() - (cache.at || 0) < RADIO_TTL) return;
+  loadRadio().catch(() => {});
 }
 
 async function loadRadio() {
@@ -3303,11 +3317,23 @@ async function buildLatest() {
   const wrap = $('#latestWrap');
   if (!wrap) return;
   latestWire();
+  const strip = $('#latestStrip');
+  /* an empty screen is worse than a grey one: the strip is drawn at once and
+     filled when the answer arrives */
+  if (strip && !strip.children.length) {
+    strip.innerHTML = '<div class="sk" style="flex:0 0 46%;height:196px;border-radius:16px"></div>'.repeat(3);
+    wrap.hidden = false;
+  }
   try {
     const items = await latestLoad();
     renderLatest(items);
   } catch {
-    wrap.hidden = true; /* nothing to show: the section simply is not there */
+    if (strip && !strip.children.length) {
+      strip.innerHTML = '<p class="empty" style="margin:0 0 4px">مش قادر أجيب أحدث الحلقات دلوقتي. اسحب لتحت أو جرّب البحث.</p>';
+      wrap.hidden = false;
+    } else {
+      wrap.hidden = true;
+    }
   }
 }
 
@@ -3331,13 +3357,16 @@ try {
   renderChips();
   renderCountries();
   renderContinue();
+  /* the two rows that fill the first screen do not wait for the catalogue */
+  const topReady = loadTop();
+  const latestReady = buildLatest();
+  warmRadio();
   await loadCatalog();
   /* If we are running inside the Android shell, say so now rather than on the
      first play: the bubble needs to know the bridge is alive before he taps. */
   reportToShell();
   renderArabicRow();
-  loadTop();
-  buildLatest();
+  await Promise.all([topReady, latestReady]);
   await loadDownloads();
   updatePlayer();
   renderAccount();
