@@ -4,12 +4,21 @@
   --ink:#0b1b33;
   --ink2:#3d4f6d;
   --ink3:#7b8aa5;
-  --blue900:#08203f;
-  --blue800:#0b2f66;
-  --blue700:#0f3f86;
-  --blue600:#1457c0;
-  --blue500:#1e6bef;
-  --blue400:#5b95f7;
+  /* One accent, and it is the family's: #1457c0 is the fill of every button
+     and the colour of every link in the family stylesheet his other projects
+     share (josam999.github.io/assets/site.css, which names this file as the
+     source of the palette). Every blue role below points at it, so there is no
+     second blue anywhere; blue100 and blue50 are the same hue at low strength
+     for backgrounds, and the dark navy is a surface, not an accent, so it lives
+     in --surface-dark. */
+  --accent:#1457c0;
+  --surface-dark:#0b2f66;
+  --blue900:var(--accent);
+  --blue800:var(--accent);
+  --blue700:var(--accent);
+  --blue600:var(--accent);
+  --blue500:var(--accent);
+  --blue400:var(--accent);
   --blue100:#dbe8ff;
   --blue50:#eef4ff;
   --line:#dde6f4;
@@ -32,7 +41,7 @@
   --circle-md:40px;
   --circle-lg:52px;
   --circle-xl:66px;
-  --circle-fill:#1457c0;
+  --circle-fill:var(--accent);
   --circle-fill-soft:rgba(20,87,192,.10);
   --circle-ink:#ffffff;
   --circle-ink-soft:var(--blue700);
@@ -69,13 +78,13 @@ h1,h2,h3{margin:0;font-weight:700}
   display:flex;align-items:center;justify-content:space-between;gap:var(--sp-10);
   /* the notch and the status bar: an installed web app draws under them */
   padding:calc(var(--sp-14) + env(safe-area-inset-top,0px)) var(--sp-16) var(--sp-8);
-  background:linear-gradient(180deg,rgba(244,247,252,.96),rgba(244,247,252,.82));
+  background:rgba(244,247,252,.94);
   backdrop-filter:blur(12px);
 }
 .brand{display:flex;align-items:center;gap:var(--sp-h9)}
 .logo{
   width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;
-  background:linear-gradient(150deg,var(--blue500),var(--blue700));
+  background:var(--blue600);
   box-shadow:0 6px 16px rgba(20,87,192,.32);
 }
 .logo svg{width:21px;height:21px}
@@ -207,7 +216,7 @@ main{padding:var(--sp-6) var(--sp-16) 0;min-width:0}
 .player{
   position:fixed;inset-inline:0;bottom:calc(var(--tabbar-h) + var(--safe-b));z-index:40;
   margin:0 auto;max-width:560px;
-  background:linear-gradient(180deg,#ffffff,#fbfdff);
+  background:#ffffff;
   border:1px solid var(--line);border-bottom:0;
   border-radius:20px 20px 0 0;box-shadow:0 -12px 34px rgba(12,40,90,.14);
   padding:var(--sp-8) var(--sp-14) var(--sp-16);
@@ -339,13 +348,13 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .fp-top-gap{grid-column:3;grid-row:1}
 .fp-stage{flex:1;display:grid;place-items:center;min-height:0;padding:var(--sp-8) 0}
 .disc{width:min(74vw,300px,38vh);aspect-ratio:1/1;border-radius:50%;position:relative;
-  background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
-  box-shadow:0 24px 50px rgba(8,32,63,.28), inset 0 0 0 8px rgba(255,255,255,.05);
+  background:#0b1b33;
+  box-shadow:0 24px 50px rgba(8,32,63,.28);
   will-change:transform;transform:translateZ(0)}
 .disc-art{position:absolute;inset:16%;border-radius:50%;overflow:hidden;background:var(--blue50);
-  box-shadow:0 0 0 6px rgba(255,255,255,.08)}
+  box-shadow:0 0 0 6px rgba(16,40,80,.10)}
 .disc-art img{width:100%;height:100%;object-fit:cover}
-.disc-hole{position:absolute;inset:47%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 4px rgba(255,255,255,.15)}
+.disc-hole{position:absolute;inset:47%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 4px rgba(16,40,80,.10)}
 .fp-seek{padding:var(--sp-4) var(--sp-2) 0}
 .fp-seek input{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:none}
 .fp-seek input{--fill:0%}
@@ -430,7 +439,7 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
 .sheet .err{font-size:12px;color:#c0392b;margin:var(--sp-6) 0 0;font-weight:700}
 
 /* ---------------- first-run account prompt ---------------- */
-.firstrun{display:flex;gap:var(--sp-12);align-items:center;background:linear-gradient(150deg,#eef4ff,#ffffff 70%);
+.firstrun{display:flex;gap:var(--sp-12);align-items:center;background:#eef3fb;
   border:1px solid var(--blue100);border-radius:18px;padding:var(--sp-h13) var(--sp-14);margin:var(--sp-6) 0 var(--sp-14);box-shadow:var(--shadow-sm)}
 .firstrun[hidden]{display:none}
 .firstrun .fr-copy{flex:1;min-width:0}
@@ -475,13 +484,13 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
    fill never depends on a :not() selector, and the glass blur is switched off
    on them (a translucent white circle is invisible on this background). */
 .pill.ghost{background:rgba(255,255,255,.42);color:var(--ink2)}
-.chipbtn.on{background:linear-gradient(150deg, rgba(30,107,239,.94), rgba(15,63,134,.94));color:#fff;border-color:rgba(255,255,255,.3)}
+.chipbtn.on{background:var(--blue600);color:#fff;border-color:rgba(8,32,63,.55)}
 
 .top{
-  background:linear-gradient(180deg, rgba(255,255,255,.66), rgba(244,247,252,.42));
+  background:rgba(244,247,252,.94);
   -webkit-backdrop-filter:var(--glass-blur);
   backdrop-filter:var(--glass-blur);
-  border-bottom:1px solid rgba(255,255,255,.55);
+  border-bottom:1px solid rgba(16,40,80,.08);
 }
 .searchbar{
   background:var(--glass-bg-strong);
@@ -491,11 +500,11 @@ body.playing .toast{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-h
   backdrop-filter:var(--glass-blur);
 }
 .player{
-  background:linear-gradient(180deg, rgba(255,255,255,.80), rgba(251,253,255,.66));
-  border:1px solid var(--glass-line);
+  background:rgba(255,255,255,.88);
+  border:1px solid rgba(16,40,80,.10);
   -webkit-backdrop-filter:var(--glass-blur);
   backdrop-filter:var(--glass-blur);
-  box-shadow:0 -12px 34px rgba(12,40,90,.16), inset 0 1px 0 rgba(255,255,255,.8);
+  box-shadow:0 -12px 34px rgba(12,40,90,.16);
 }
 /* the nav stays fully opaque: content must never ghost through it */
 .tabbar{background:#ffffff}
@@ -590,13 +599,13 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-top-gap{grid-column:3;grid-row:1}
 .fp-now{display:flex;align-items:center;gap:var(--sp-12);padding:var(--sp-6) var(--sp-2) var(--sp-2)}
 .vinyl{width:clamp(64px, 20vw, 80px);height:clamp(64px, 20vw, 80px);border-radius:50%;position:relative;flex:0 0 auto;
-  background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
+  background:#0b1b33;
   box-shadow:0 10px 22px rgba(8,32,63,.18);
   will-change:transform;transform:translateZ(0);backdrop-filter:none;-webkit-backdrop-filter:none}
 .vinyl-art{position:absolute;inset:26%;pointer-events:none;border-radius:50%;overflow:hidden;background:var(--blue50);
   box-shadow:none}
 .vinyl-art img{width:100%;height:100%;object-fit:cover}
-.vinyl-hole{position:absolute;inset:46%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.vinyl-hole{position:absolute;inset:46%;border-radius:50%;background:#f4f7fc;box-shadow:0 0 0 2px rgba(16,40,80,.12)}
 .fp-titles{min-width:0}
 .fp-titles h1{font-size:14px;line-height:1.35;margin:0;color:var(--blue900);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
@@ -609,8 +618,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-act-wrap{display:flex;flex-direction:column;align-items:center;gap:var(--sp-6);min-width:0}
 .fp-act-lbl{font-size:10px;font-weight:700;color:var(--ink3);white-space:nowrap;max-width:64px;
   overflow:hidden;text-overflow:ellipsis}
-.fp-act{--circle-size:var(--circle-md);--circle-bg:rgba(255,255,255,.78);--circle-ink:var(--blue700);
-  border:1px solid rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(12,40,90,.10)}
+.fp-act{--circle-size:var(--circle-md);--circle-bg:#eaf0fa;--circle-ink:var(--blue700);
+  border:1px solid rgba(16,40,80,.12)!important;box-shadow:var(--depth-in)}
 .fp-act.on{--circle-bg:var(--circle-fill);--circle-ink:#fff}
 /* the close circle is one control: identical in the sheet and in the compact row */
 .fp-act.fp-close{--circle-bg:var(--circle-fill-soft);--circle-ink:var(--circle-ink-soft);
@@ -630,8 +639,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   padding:0;border-radius:22px 22px 0 0;
   background:rgba(247,250,255,.78);
   -webkit-backdrop-filter:blur(36px) saturate(170%);backdrop-filter:blur(36px) saturate(170%);
-  border:1px solid rgba(255,255,255,.9);border-bottom:0;
-  box-shadow:0 14px 34px rgba(12,40,90,.18), inset 0 1px 0 rgba(255,255,255,.9);
+  border:1px solid rgba(16,40,80,.10);border-bottom:0;
+  box-shadow:0 14px 34px rgba(12,40,90,.18);
 }
 .pmini{display:flex;flex-direction:column;gap:var(--sp-h3);padding:var(--sp-8) var(--sp-12) var(--sp-16);cursor:pointer}
 .phead{min-width:0;display:flex;align-items:center;gap:var(--sp-10)}
@@ -641,7 +650,7 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .player .psub{font-size:10.5px;color:var(--ink3);margin-top:var(--sp-h1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdisc-box{position:relative;flex:0 0 auto;width:56px;height:56px}
 .pdisc{width:100%;height:100%;border-radius:50%;flex:0 0 auto;position:relative;
-  background:radial-gradient(circle at 50% 50%, #0b2f66 0%, #08203f 62%, #0b1b33 100%);
+  background:#0b1b33;
   box-shadow:0 8px 18px rgba(8,32,63,.24);will-change:transform}
 .pdisc img{position:absolute;inset:17%;width:66%;height:66%;border-radius:50%;object-fit:cover;display:block}
 .pdisc-fallback{position:absolute;inset:17%;border-radius:50%;display:none;place-items:center;
@@ -677,8 +686,8 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
   border-radius:26px 26px 0 0;
   background:rgba(247,250,255,.78);
   -webkit-backdrop-filter:blur(36px) saturate(170%);backdrop-filter:blur(36px) saturate(170%);
-  border:1px solid rgba(255,255,255,.9);border-bottom:0;
-  box-shadow:0 -18px 44px rgba(12,40,90,.22), inset 0 1px 0 rgba(255,255,255,.9);
+  border:1px solid rgba(16,40,80,.10);border-bottom:0;
+  box-shadow:0 -18px 44px rgba(12,40,90,.22);
   display:flex;flex-direction:column;gap:var(--sp-4);
   padding:4px 16px calc(10px + env(safe-area-inset-bottom,0px));
   transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.25,1);
@@ -698,10 +707,10 @@ html.glass-off .top,html.glass-off .searchbar,html.glass-off .player,html.glass-
 .fp-disc-wrap:active{cursor:grabbing}
 .fp-disc-turn{height:100%;display:grid;place-items:center;will-change:transform;pointer-events:none}
 .fp-disc-wrap .vinyl{pointer-events:auto;height:100%;width:auto;aspect-ratio:1/1;max-width:min(56vw,240px);max-height:min(56vw,240px);
-  box-shadow:0 18px 40px rgba(8,32,63,.26), inset 0 0 0 6px rgba(255,255,255,.05);
+  box-shadow:0 18px 40px rgba(8,32,63,.26);
   transition:transform .12s ease-out, box-shadow .12s ease-out}
 .fp-disc-wrap.pressed .vinyl{transform:scale(.96);
-  box-shadow:0 8px 18px rgba(8,32,63,.32), inset 0 0 0 6px rgba(255,255,255,.12)}
+  box-shadow:0 8px 18px rgba(8,32,63,.32)}
 .fp-titles{text-align:center;padding:0 var(--sp-4)}
 .fp-titles h1{font-size:14.5px;line-height:1.24}
 .fp-seek{padding:0 var(--sp-2)}
@@ -726,7 +735,7 @@ body.drawer-open .top,body.drawer-open .searchwrap{
    end crowding the drawer's top edge or the grip tab above the disc. */
 .fp-disc-wrap{position:relative}
 .fp-arc,.p-arc{position:absolute;pointer-events:none;color:var(--blue700);opacity:.24;
-  transition:opacity .25s ease;filter:drop-shadow(0 1px 0 rgba(255,255,255,.9))}
+  transition:opacity .25s ease}
 .fp-arc{top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1/1;
   height:min(calc(100% + 22px), calc(min(56vw,240px) + 22px))}
 .p-arc{top:50%;left:50%;transform:translate(-50%,-50%);height:calc(100% + 8px);aspect-ratio:1/1}
@@ -736,7 +745,7 @@ body.drawer-open .top,body.drawer-open .searchwrap{
 /* the engraved skip arrows that flank the play button */
 .fp-engrave{--circle-size:var(--circle-lg);--circle-bg:transparent;--circle-ink:var(--blue700);
   border:1px solid rgba(20,87,192,.10)!important;
-  box-shadow:inset 0 1px 2px rgba(12,40,90,.16), inset 0 -1px 0 rgba(255,255,255,.95)}
+  box-shadow:inset 0 1px 3px rgba(12,40,90,.22)}
 .fp-engrave svg{opacity:.85}
 .ptransport{justify-content:center;gap:var(--sp-18)}
 .fp-transport{justify-content:center;gap:var(--sp-20)}
@@ -834,7 +843,7 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   display:inline-flex;align-items:center;gap:var(--sp-6);
   font-family:inherit;font-size:12px;font-weight:700;
   color:var(--blue700);background:rgba(255,255,255,.78);
-  border:1px solid rgba(255,255,255,.85);
+  border:1px solid rgba(16,40,80,.14);
   border-radius:var(--sp-24);padding:var(--sp-6) var(--sp-12);
   box-shadow:0 6px 16px rgba(12,40,90,.10);
 }
@@ -903,17 +912,14 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
   border-radius:var(--r);
   padding:var(--sp-16);
   color:#fff;
-  background:linear-gradient(140deg,#1457c0 0%,#0f3f86 62%,#0b2f66 100%);
+  background:var(--blue700);
   box-shadow:0 14px 30px rgba(20,87,192,.24);
   display:flex;align-items:center;gap:var(--sp-14);
 }
-.rhero::after{
-  content:"";position:absolute;inset-inline-start:-40px;top:-50px;width:190px;height:190px;
-  border-radius:50%;background:rgba(255,255,255,.10);pointer-events:none;
-}
+.rhero::after{content:none}
 .rhero .rlogo{
   width:86px;height:86px;border-radius:18px;flex:none;overflow:hidden;
-  background:rgba(255,255,255,.16);display:grid;place-items:center;position:relative;
+  background:rgba(8,32,63,.22);display:grid;place-items:center;position:relative;
 }
 .rhero .rlogo img{width:100%;height:100%;object-fit:cover}
 .rhero .rbody{min-width:0;flex:1}
@@ -1034,3 +1040,258 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 /* says what the row actually is: Apple's chart, with our own search counts able
    to lift a show above it */
 .sect-sub{font-size:11.5px;color:var(--ink3);margin:-6px 0 10px;line-height:1.6}
+
+/* ---------------- iPod controls ---------------- *
+   The player is the wheel: MENU at the top, previous left, next right,
+   play/pause at the bottom, the blue filled centre for select. Everything that
+   used to be a row of small buttons lives in the wheel or in the two pills
+   under it, so nothing else competes with the thumb. */
+.player.ipod{
+  background:var(--surface-dark);
+  border:0;border-radius:18px;
+  margin:0 10px 8px;padding:9px 12px 13px;
+  box-shadow:0 10px 24px rgba(10,34,74,.28);
+  display:flex;align-items:center;gap:10px;
+}
+.player.ipod .phead{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.player.ipod #pPlay{order:2}
+.player.ipod .pchev{order:3}
+.player.ipod .pmeta{order:1}
+.player.ipod .pdisc-box{order:0}
+.player.ipod .pmeta{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;column-gap:8px;align-items:baseline}
+.player.ipod .ptitle{grid-column:1/3}
+.player.ipod .psub{grid-column:1}
+.player.ipod .ptimes{grid-column:2;margin-top:0;justify-self:end}
+.player.ipod .ptimes{display:flex;justify-content:flex-start;gap:0;color:#9fb8dc;font-size:9.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.player.ipod .ptimes span+span::before{content:' / '}
+.player.ipod .pprog{position:absolute;left:12px;right:12px;bottom:5px;margin:0}
+
+.player.ipod .pdisc-box{width:40px;height:40px;flex:0 0 auto}
+.player.ipod .p-arc{display:none}
+.player.ipod .pdisc{width:40px;height:40px;border-radius:10px;box-shadow:none;background:rgba(255,255,255,.14)}
+.player.ipod .pdisc img{border-radius:10px}
+.player.ipod .pdisc-fallback{background:transparent;color:#cfe0f7}
+.player.ipod .pdisc-hole{display:none}
+.player.ipod .ptitle{color:#fff;font-size:12.5px}
+.player.ipod .psub{color:#a9c0e2;font-size:10.5px}
+.player.ipod .psrc{display:none}
+.player.ipod #pPrev,.player.ipod #pNext,.player.ipod .pfeats{display:none}
+.player.ipod .ptransport{gap:0;flex:0 0 auto}
+.player.ipod #pPlay{width:34px;height:34px;background:rgba(255,255,255,.12);color:#eaf2ff;border:0}
+.player.ipod #pPlay svg{width:15px;height:15px}
+.player.ipod .pprog{margin-top:6px}
+.player.ipod #seek{height:14px}
+.player.ipod #seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to left,var(--accent) 0 var(--fill),rgba(255,255,255,.22) var(--fill) 100%)}
+.player.ipod #seek::-moz-range-track{height:2px;background:linear-gradient(to left,var(--accent) 0 var(--fill),rgba(255,255,255,.22) var(--fill) 100%)}
+.player.ipod #seek::-webkit-slider-thumb{width:9px;height:9px;margin-top:-3.5px;background:#eaf2ff;box-shadow:none}
+.player.ipod #seek::-moz-range-thumb{width:9px;height:9px;background:#eaf2ff}
+.player.ipod .pchev{width:24px;height:34px;display:flex;align-items:center;justify-content:center;color:#9fb8dc;flex:0 0 auto}
+.player.ipod .pchev svg{width:15px;height:15px}
+.player.ipod .psleep{color:#cfe0f7;font-size:10.5px;margin-top:4px}
+
+/* the expanded player keeps the light screen and takes the whole height: the
+   wheel needs the room the two rows of buttons used to take, and the wheel is
+   the only thing the thumb should have to find */
+.fullplayer.ipod{inset:0;top:0;height:100dvh;max-height:100dvh;border-radius:0;border:0;
+  padding:calc(6px + env(safe-area-inset-top,0px)) 18px calc(12px + env(safe-area-inset-bottom,0px))}
+.fullplayer.ipod .fp-transport[hidden],
+.fullplayer.ipod .fp-modes[hidden],
+.fullplayer.ipod .fp-actions[hidden]{display:none!important}
+.fullplayer.ipod .fp-disc-wrap{flex:0 0 auto;height:150px;padding:0;margin-top:6px}
+.fullplayer.ipod .fp-disc-wrap .vinyl{height:150px;width:150px;max-width:none;max-height:none}
+.fullplayer.ipod .fp-grab{display:none}
+.fullplayer.ipod .fp-titles h1{font-size:15px}
+.fullplayer.ipod .fp-seek{padding-top:4px}
+.fpbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 0 6px}
+.fpbar-t{font-size:11.5px;font-weight:700;color:var(--ink3)}
+.fpbar .fp-act{width:38px;height:38px}
+
+/* Engraved into the body, not drawn on top of it: the top rim sits in shadow,
+   the bottom rim catches the light, the ring itself is very slightly hollow,
+   and the centre button stands proud of it. Plain box-shadows only, so a weak
+   phone paints it once and never pays for it again. */
+.ipod-wheel{
+  position:relative;width:232px;height:232px;margin:auto auto 0;border-radius:50%;
+  flex:0 0 auto;
+  border:1px solid rgba(16,40,80,.17);
+  background:#eaf0fa;
+  box-shadow:
+    inset 0 5px 9px rgba(16,40,80,.16),
+    inset 0 -3px 6px rgba(16,40,80,.06),
+    inset 4px 0 9px rgba(16,40,80,.06),
+    inset -4px 0 9px rgba(16,40,80,.06),
+    0 8px 18px rgba(16,40,80,.10);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+}
+/* the rim bevel: one hairline that catches the top and falls away at the bottom */
+.ipod-wheel::before{
+  content:'';position:absolute;inset:5px;border-radius:50%;pointer-events:none;
+  border:1px solid rgba(16,40,80,.09);
+  box-shadow:inset 0 2px 2px rgba(16,40,80,.10);
+}
+/* and the shallow dish the thumb rides in */
+.ipod-wheel::after{
+  content:'';position:absolute;inset:26px;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 3px 6px rgba(16,40,80,.10);
+}
+.iw-ring{position:absolute;inset:0;border-radius:50%}
+.iw-pos{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:8px;
+  color:var(--blue900);display:grid;place-items:center;line-height:1}
+.iw-pos svg{width:17px;height:17px;fill:currentColor;display:block}
+.iw-menu{top:15%;left:50%;font:800 11px/1 "Noto Sans Arabic",system-ui;letter-spacing:.08em;color:var(--blue900)}
+.iw-prev{top:50%;left:12%}
+.iw-next{top:50%;left:88%}
+.iw-play{top:85%;left:50%}
+.iw-playicon{display:grid;place-items:center}
+/* the centre is sunk into the same dish as the ring: no highlight on the top
+   edge, no light gradient, just a dark inner shadow at the top and one crisp
+   edge, so the whole control is one depth and nothing on it is glossy */
+.iw-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:98px;height:98px;border-radius:50%;
+  color:#fff;
+  background:var(--accent);
+  border:1px solid rgba(8,32,63,.45);
+  display:grid;place-items:center;
+  box-shadow:
+    inset 0 3px 5px rgba(0,0,0,.34),
+    inset 0 -1px 2px rgba(0,0,0,.16)}
+.iw-hub:active{transform:translate(-50%,-50%) scale(.97)}
+.iw-dot{width:10px;height:10px;border-radius:50%;background:currentColor;display:block}
+.iw-pills{display:flex;justify-content:center;gap:30px;margin:14px 0 auto;flex:0 0 auto}
+.iw-pillwrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+.iw-pill{direction:ltr;width:auto;min-width:58px;height:38px;border-radius:19px;padding:0 14px;gap:6px;
+  display:flex;align-items:center;justify-content:center;
+  background:#fff;border:1px solid var(--line);color:var(--blue900);
+  box-shadow:0 1px 2px rgba(16,40,80,.06);font:700 12px/1 ui-monospace,monospace}
+.iw-pill svg{width:15px;height:15px}
+.iw-pill.on{background:var(--blue900);color:#fff;border-color:var(--blue900)}
+.iw-lbl{font-size:9.5px;color:#8b9bb4}
+
+/* ---------------- one depth language ----------------
+   The wheel's depth, everywhere it belongs: the search and filter controls, the
+   radio player and the station controls, the library and the account actions,
+   the tab bar, the subscribe and the download buttons.
+
+   One rule so nothing can drift: a control is cut into the body. Its top edge
+   sits in shadow, its bottom edge catches the light, the rim is a single crisp
+   hairline, and the body just under it holds one hairline of light. A filled
+   control is cut in the same way, with the shadow drawn in its own blue. No
+   gloss anywhere: no highlight line on the top edge, no light gradient, no
+   sheen. Pressing a control pushes it deeper instead of raising it.
+
+   Content cards are not controls. They stay the paper on the desk with the soft
+   shadow he signed off; only the things he touches are cut in.
+
+   Plain box-shadows and one flat fill per control, so a weak phone paints them
+   once and never pays for them again. Three radii and one padding pair, so the
+   controls cannot drift apart: 14px for fields and panels, 12px for the small
+   ones, 999px for pills and chips, 9/14 for the padding. */
+:root{
+  --depth-r:14px;
+  --depth-r-sm:12px;
+  --depth-r-pill:999px;
+  --depth-fill:#eaf0fa;
+  --depth-edge:rgba(16,40,80,.17);
+  --depth-in:inset 0 2px 4px rgba(16,40,80,.16),inset 0 -1px 2px rgba(16,40,80,.07);
+  --depth-in-deep:inset 0 4px 7px rgba(16,40,80,.26),inset 0 -1px 2px rgba(16,40,80,.09);
+  --depth-solid:inset 0 2px 5px rgba(4,20,44,.36),inset 0 -1px 2px rgba(0,0,0,.16);
+  --depth-solid-deep:inset 0 5px 9px rgba(4,20,44,.46),inset 0 -1px 2px rgba(0,0,0,.20);
+  --depth-pad-y:9px;
+  --depth-pad-x:14px;
+}
+
+/* fields: a well cut into the page, no glass, no blur */
+.searchbar,.field input{
+  background:var(--depth-fill);
+  border:1px solid var(--depth-edge);
+  border-radius:var(--depth-r);
+  box-shadow:var(--depth-in);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+
+/* every light control: chips, filters, pills, toggles, the station star, the
+   remove x, the speed and sleep pills under the wheel, the volume steps */
+.chips button,.rchips button,.spanel .chips button,
+.pill,.pill.ghost,.chipbtn,.rc-sub,.row-card .rc-sub,
+.sbtn,.favrm,.iw-pill,.fp-vol-step,.mode{
+  background:var(--depth-fill);
+  border:1px solid var(--depth-edge);
+  box-shadow:var(--depth-in);
+  color:var(--blue700);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.pill.ghost{color:var(--ink2)}
+.favrm{color:var(--ink3)}
+
+/* every filled control: cut in the same way, in its own blue */
+.chips button.on,.pill.solid,.chipbtn.on,
+.rc-sub.on,.row-card .rc-sub.on,
+.sbtn.on,.mode.on,.iw-pill.on,
+.segmented .seg.active,.sheet .primary,.pcard .primary{
+  background:var(--blue600);
+  border-color:rgba(8,32,63,.55);
+  color:#fff;
+  box-shadow:var(--depth-solid);
+}
+
+/* the segmented switch is one well with a cut-in active half */
+.segmented{background:var(--depth-fill);border:1px solid var(--depth-edge);
+  border-radius:var(--depth-r);box-shadow:var(--depth-in);padding:4px}
+.segmented .seg{border-radius:11px;color:var(--ink2);background:transparent;box-shadow:none}
+
+/* the tab bar is the tray the tabs are cut into */
+.tabbar{
+  background:#fff;
+  border-top:1px solid var(--depth-edge);
+  box-shadow:inset 0 2px 5px rgba(16,40,80,.07);
+}
+.tab{border-radius:var(--depth-r-sm);color:var(--ink2);margin:5px 3px;padding:5px 0}
+.tab.active{
+  color:var(--blue700);
+  background:var(--depth-fill);
+  box-shadow:inset 0 2px 4px rgba(16,40,80,.15);
+}
+
+/* round controls take the same cut, filled ones with the blue shadow */
+.fp-close,.fp-home,.fp-act,.fp-vol-step,.sbtn,.favrm,.hact .sbtn{
+  box-shadow:var(--depth-in);
+}
+.ep .epplay,.fp-btn,.fp-btn.play,.fp-btn.fp-skip,.fp-act.on{
+  box-shadow:var(--depth-solid);
+}
+/* the white play button on the blue radio hero: sunk into the blue */
+.rhero .rplay{
+  box-shadow:inset 0 3px 5px rgba(6,32,70,.34),inset 0 -1px 2px rgba(6,32,70,.12);
+}
+/* the mini bar is the one dark surface: its controls are cut in the same way,
+   with a dark shadow and a thin light catch on the bottom edge */
+.player.ipod #pPlay{
+  background:rgba(255,255,255,.10);
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.42),inset 0 -1px 2px rgba(0,0,0,.18);
+}
+.player.ipod #seek::-webkit-slider-thumb{box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+
+/* pressing pushes the control deeper; nothing ever lifts or shines */
+.chips button:active,.pill:active,.pill.ghost:active,.chipbtn:active,
+.rc-sub:active,.row-card .rc-sub:active,.sbtn:active,.favrm:active,
+.iw-pill:active,.fp-vol-step:active,.mode:active,.segmented .seg:active{
+  box-shadow:var(--depth-in-deep);
+}
+.chips button.on:active,.pill.solid:active,.chipbtn.on:active,
+.rc-sub.on:active,.row-card .rc-sub.on:active,.sbtn.on:active,
+.mode.on:active,.iw-pill.on:active,.segmented .seg.active:active,
+.sheet .primary:active,.pcard .primary:active{
+  box-shadow:var(--depth-solid-deep);
+}
+
+/* one radius and one padding for the controls, so nothing drifts */
+.chips button,.rchips button,.pill,.chipbtn,.mode,.rc-sub,.row-card .rc-sub{
+  border-radius:var(--depth-r-pill);
+  padding:var(--depth-pad-y) var(--depth-pad-x);
+  font-weight:700;
+  min-height:36px;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.rchips button,.row-card .rc-sub{padding:8px var(--depth-pad-x)}
+.iw-pill{border-radius:var(--depth-r-pill);padding:0 var(--depth-pad-x)}
+.sheet .primary,.pcard .primary,.fp-vol-step{border-radius:var(--depth-r)}
