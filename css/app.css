@@ -99,6 +99,14 @@ h1,h2,h3{margin:0;font-weight:700}
 .brand{min-width:0}
 .brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:400px){ .topacts .install{font-size:12px;padding:6px 11px} }
+/* 200% zoom on a phone leaves about 195px: the bar wraps instead of squeezing
+   the name into a sliver, so the title stays readable and the install button
+   stays reachable on its own line */
+@media (max-width:280px){
+  .top{flex-wrap:wrap;row-gap:6px}
+  .brand-name{font-size:16px}
+  .topacts .install{font-size:12px;padding:5px 10px}
+}
 .topacts .install{white-space:nowrap;text-decoration:none}
 .install{
   font-size:12.5px;font-weight:700;color:var(--blue600);
