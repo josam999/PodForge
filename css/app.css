@@ -1339,3 +1339,28 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
 .rchips button,.row-card .rc-sub{padding:8px var(--depth-pad-x)}
 .iw-pill{border-radius:var(--depth-r-pill);padding:0 var(--depth-pad-x)}
 .sheet .primary,.pcard .primary,.fp-vol-step{border-radius:var(--depth-r)}
+
+/* Older WebViews (Chrome below 88) do not know aspect-ratio, so every square
+   and 16:10 tile collapsed to zero height and the app looked empty. These
+   rules give those engines a height the old way. Modern engines skip them. */
+@supports not (aspect-ratio: 1 / 1) {
+  .card .art,
+  .lcard .lart,
+  .scard .tlogo { height: 0; }
+  .card .art,
+  .scard .tlogo { padding-bottom: 100%; }
+  .lcard .lart { padding-bottom: 62.5%; }
+  .card .art img,
+  .lcard .lart img,
+  .scard .tlogo img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  .lcard .lart .ph,
+  .scard .tlogo .ini,
+  .scard .tlogo .dot,
+  .card .art > * { position: absolute; }
+  .lcard .lart .ph,
+  .scard .tlogo .ini { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .disc { height: min(74vw, 300px, 38vh); }
+  .fp-disc-wrap .vinyl { width: min(56vw, 240px); }
+  .fp-arc { width: min(calc(100% + 22px), calc(min(56vw, 240px) + 22px)); }
+  .p-arc { width: calc(100% + 8px); }
+}

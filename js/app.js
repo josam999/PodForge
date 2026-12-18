@@ -3126,7 +3126,9 @@ async function latestLoad(force = false) {
   );
   const items = picked
     .filter((x) => Array.isArray(x) && x.length)
-    .flat()
+    /* reduce instead of flat(): flat() is Chrome 69, and the phones this has to
+       run on go back further than that */
+    .reduce((acc, part) => acc.concat(part), [])
     .sort((a, b) => Date.parse(b.ep.date || 0) - Date.parse(a.ep.date || 0))
     .slice(0, LATEST_CARDS);
   if (items.length) writeJson(K.latest, { at: Date.now(), items });
