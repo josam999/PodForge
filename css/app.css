@@ -1080,6 +1080,9 @@ body.playing .resume{bottom:calc(var(--tabbar-h) + var(--safe-b) + var(--player-
    play/pause at the bottom, the blue filled centre for select. Everything that
    used to be a row of small buttons lives in the wheel or in the two pills
    under it, so nothing else competes with the thumb. */
+/* the bar belongs to playback: with nothing playing it is not on screen at all
+   (its own display:flex was beating the hidden attribute) */
+.player.ipod[hidden]{display:none!important}
 .player.ipod{
   background:var(--surface-dark);
   border:0;border-radius:18px;
