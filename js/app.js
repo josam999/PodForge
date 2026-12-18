@@ -25,7 +25,7 @@
 /* PodForge — one player for every podcast and radio station.
    Arabic RTL UI. Search goes through the PodForge edge worker, which caches
    the open sources at the edge; audio always comes from the publisher. */
-window.__podforgeBuild = '2026-12-18T18:22:00Z';
+window.__podforgeBuild = '2026-12-18T18:29:00Z';
 
 /* The build id, checked against our own Worker instead of the CDN: if the Worker
    says a newer build exists, reload exactly once. Guarded so it cannot loop, and
@@ -2468,9 +2468,11 @@ function playNext() {
   const list = episodeQueue();
   const i = list.findIndex((e) => e.id === state.current.id);
   const show = state.current.podcast || state.show;
-  if (i >= 0 && i + 1 < list.length) playEpisode(list[i + 1], show);
-  else if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); }
-  else toast('دي آخر حلقة في البودكاست');
+  if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); return; }
+  /* the list wraps: past the last episode the next button starts it again */
+  const j = (i + 1) % list.length;
+  if (j === 0) toast('لفينا لأول حلقة في البودكاست');
+  playEpisode(list[j], show);
 }
 function playPrev() {
   if (state.current && state.current.kind === 'station') { stationStep(-1); return; }
@@ -2478,9 +2480,11 @@ function playPrev() {
   const list = episodeQueue();
   const i = list.findIndex((e) => e.id === state.current.id);
   const show = state.current.podcast || state.show;
-  if (i > 0) playEpisode(list[i - 1], show);
-  else if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); }
-  else toast('دي أول حلقة في البودكاست');
+  if (i < 0) { queueFor(show, state.current.episode); toast('بجهّز باقي الحلقات، جرّب تاني'); return; }
+  /* on the first item the previous button wraps to the last one in the list */
+  const j = (i - 1 + list.length) % list.length;
+  if (j === list.length - 1) toast('لفينا لآخر حلقة في البودكاست');
+  playEpisode(list[j], show);
 }
 
 /* seek input */
